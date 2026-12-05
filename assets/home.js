@@ -419,7 +419,7 @@
 	var frozen = 'm' in params || 't' in params;
 	var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-	var W = 1, H = 1, dpr = 1, zoom = 1, zoomBrain = 1, zoomNet = 1, center = [0.3, 0];
+	var W = 1, H = 1, dpr = 1, zoom = 1, zoomBrain = 1, zoomNet = 1, center = [0.3, 0], dropNet = 0;
 	function resize() {
 		dpr = Math.min(window.devicePixelRatio || 1, 2);
 		W = canvas.clientWidth; H = canvas.clientHeight;
@@ -436,12 +436,16 @@
 		for (var n = el; n && n !== heroEl; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
 		return { top: o.top + y, bottom: o.top + y + el.offsetHeight, right: o.left + x + el.offsetWidth };
 	}
-	var modsBox = document.querySelector('.mods'), navBox = document.querySelector('.nav');
+	var modsBox = document.querySelector('.mods'), dialBox = document.querySelector('.dial'), navBox = document.querySelector('.nav');
+	var shortMQ = window.matchMedia ? window.matchMedia('(max-height: 520px)') : null;
+	/* half heights of the two shapes at zoom 1, in units of H, and the gap between the scene and its controls */
+	var BRAIN_H = 0.232, NET_H = 0.200, GAP = 22;
 	function layout() {
 		if (!W || !H) return;
 		var narrow = narrowMQ ? narrowMQ.matches : W / H <= 1.15;
 		var top = (navBox ? navBox.getBoundingClientRect().bottom : 54) + 8;
 		var x0, x1, y0 = top, y1, cap;
+		root.style.removeProperty('--ctl');
 		if (modsBox) modsBox.classList.remove('stack'); /* measured as one row first */
 		if (narrow) {
 			if (modsBox) modsBox.classList.add('stack');
@@ -462,17 +466,35 @@
 			if (mw && mw.width) ui = Math.max(mw.width / 2 + 12, Math.min(ui, W - 12 - mw.width / 2));
 			root.style.setProperty('--cx', Math.round(ui) + 'px');
 		}
-		var hw = Math.max(40, (x1 - x0) / 2), hh = Math.max(40, (y1 - y0) / 2), cy = (y0 + y1) / 2, level = false;
+		var hw = Math.max(40, (x1 - x0) / 2), hh = Math.max(40, (y1 - y0) / 2), cy = (y0 + y1) / 2;
+		var mid = 0, ctl = 0, reach = 0;
 		if (!narrow && heroBox && heroBox.children.length) {
-			/* on the same line as the middle of the text, when there is room on both sides of it */
-			var mid = (rest(heroBox.children[0]).top + rest(heroBox.children[heroBox.children.length - 1]).bottom) / 2;
-			if (mid - y0 > 80 && y1 - mid > 80) { cy = mid; hh = Math.min(mid - y0, y1 - mid); level = true; }
+			mid = (rest(heroBox.children[0]).top + rest(heroBox.children[heroBox.children.length - 1]).bottom) / 2;
+			if (modsBox && dialBox && !(shortMQ && shortMQ.matches)) {
+				/* the scene and its controls are read as one figure: that figure, not the scene alone, shares the
+				   middle line of the text. It may reach as far above that line as below it. */
+				ctl = dialBox.getBoundingClientRect().bottom - modsBox.getBoundingClientRect().top;
+				reach = Math.min(mid - y0, H - 52 - mid);
+				if (ctl <= 0 || 2 * reach - ctl - GAP < 160) ctl = 0;
+			}
 		}
-		/* half extents at zoom 1, in units of H: the brain is about 0.31 by 0.25, the network 0.40 by 0.22 */
+		if (ctl) {
+			hh = (2 * reach - ctl - GAP) / 2;
+		} else if (mid && mid - y0 > 80 && y1 - mid > 80) {
+			/* no room for that: the scene alone sits on the middle line of the text */
+			cy = mid; hh = Math.min(mid - y0, y1 - mid);
+		} else mid = 0;
 		zoomBrain = Math.min(cap, hw / (0.31 * H), hh / (0.25 * H));
 		zoomNet = Math.min(cap, hw / (0.40 * H), hh / (0.22 * H));
 		zoom = zoomBrain;
-		if (level) cy -= 0.0075 * H * zoomBrain; /* the tilted, foreshortened cloud reads a little low; so does the text box */
+		if (ctl) {
+			var tall = 2 * H * Math.max(BRAIN_H * zoomBrain, NET_H * zoomNet), figure = tall + GAP + ctl;
+			cy = mid - figure / 2 + tall / 2;
+			root.style.setProperty('--ctl', Math.round(H - (mid + figure / 2)) + 'px');
+			/* the network is the shorter shape: it comes down to rest as close above the controls as the brain does */
+			dropNet = (tall - 2 * H * NET_H * zoomNet) / H;
+		} else dropNet = 0;
+		if (mid) cy -= 0.0075 * H * zoomBrain; /* the tilted, foreshortened cloud reads a little low; so does the text box */
 		center = [(x0 + x1) / W - 1, 1 - 2 * cy / H];
 	}
 	window.addEventListener('resize', resize);
@@ -685,7 +707,7 @@
 		}
 		var pr = Math.round(pull * 10) / 10;
 		if (pr !== pullShown) { root.style.setProperty('--pull', pr + 'px'); pullShown = pr; }
-		shiftY = -1.2 * pull / H;
+		shiftY = -1.2 * pull / H - dropNet * turn;
 		var settle = frozen || reduce ? 1 : 1 - Math.pow(1 - Math.min(1, (now - born) / 1200), 3);
 		zoom = (zoomBrain + (zoomNet - zoomBrain) * turn) * (1 - 0.0006 * Math.abs(pull)) * (0.93 + 0.07 * settle);
 		var a = YAW0 + 0.10 * turn + yaw + (reduce ? 0 : (0.24 - 0.08 * turn) * Math.sin(time * 0.17)), b = PITCH0 + pitch + (reduce ? 0 : 0.05 * Math.sin(time * 0.23));

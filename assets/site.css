@@ -178,6 +178,7 @@ details[open] summary { display: none; }
 .pub .t a { color: inherit; }
 .pub .t a:hover { color: var(--accent); text-decoration: none; }
 .pub .a { text-wrap: balance; }
+.pub .a b { font-weight: 400; }
 .pub .l { margin-top: 2px; }
 .pub .l .soon { color: var(--soft); }
 

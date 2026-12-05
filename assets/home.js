@@ -60,6 +60,17 @@
 	var COLORS = [[0.93, 0.45, 0.06], [0.02, 0.58, 0.55], [0.55, 0.27, 0.85], [0.38, 0.65, 0.10]];
 	var INPUTS = ROUTES.length;
 
+	/* Structural connections between the atlas regions: the group-average connectome of healthy young adults from
+	   the Human Connectome Project (diffusion tractography, log streamline counts), as distributed with the ENIGMA
+	   Toolbox (Lariviere et al., Nature Methods 2021). Kept here: links of weight 8 and up within a hemisphere
+	   (left, then right) and 9 and up between hemispheres. Three characters a link: the two regions
+	   (A-Z, a-h for regions 1-34) and the rounded weight (hexadecimal). */
+	var TRACTS = [
+		'AG9ANaAcaAd9BV9BX9BY9BaaCG9CH9CN8CQaCU8CWbCZaCabDI8DJaDLaDTbDXaDbaEF9EO9Ef9Eh9FG9FHbFJbFLaFO9FZ8Fb9Ff8GHaGJbGNbGU8GW8GZ9GbcGc9GdaHJ9HL8HNbHQ9HS8HZ9Hf8IL9IO9IV9IXbIa9Ib8JLaJN9JTaJbaJc9Jh9KMaKRaKS9KY8KZ9KhaLO9LTaLX9Lb9Lh9MYaMa9Me9Mh9NQ9NS8NZ9NcaNdaNf8Nh8OX8PUaPVaPWaPX9PaaQSaQWaQZaQaaQhaRS9RZ9SZaShaTX9Tb9UWcUbaUdbUhaVXaVaaWZ9WabWb8Wd9WhaXZ8XaaXbaYaaZabZh9ab8ae8ah9bc9bdbbh9cdacf8cgachadg9dhafhagh9',
+		'AG9ANaAc9Ad9BV9BX9BY9BabCGaCH9CQaCWbCZaCabCb8DJaDLaDTbDX9DbaEF9EO9Ef9Eh9FG9FHbFJbFLaFO9Fb9GHaGJaGNbGQ8GS8GU8GW9GZaGbcGcaGdbGh8HJ9HNbHf9IL9IO8IV9IXbIa9Ib8JLaJN9JTaJbbJc9Jh9KMaKRaKS9KY8KZ9Kc8Ke8KhbLO9LTbLX9Lb9Lh9MYaMaaMe9NS8NZ9NcaNdaNf9Nh9OX8PUaPVaPWaPX9PaaQSaQWaQZaQaaQhaRS9RZ9Rh8SZaSd8ShaTX8Tb9UWcUbaUdbUhaVXaVaaWZ9WabWb9Wd9WhaXaaXbaYaaZabZe8Zh8ab8ah9bc9bdabh9cdacf9cgachadg8dhafhagh9',
+		'CCaCaaMMaPPbPWaUUaWPaWWaWa9XXaXbaZZaZaaaCaaW9aZaaadbX9bba'
+	];
+
 	/* ---------- helpers ---------- */
 
 	var seed = 20261205;
@@ -104,7 +115,7 @@
 		var n = norm([view.getInt8(o + 6), view.getInt8(o + 7), view.getInt8(o + 8)]);
 		var sh = smooth(0.40, 0.72, view.getUint8(o + 9) / 255);
 		var lab = view.getUint8(o + 10), edge = flags & 1, dim = (flags >> 1) & 1;
-		brain.push({ p: p, n: n, shade: sh, label: lab, edge: edge, dim: dim });
+		brain.push({ p: p, n: n, shade: sh, label: lab, edge: edge, dim: dim, vert: 1 });
 		if (dim) continue;
 		/* the mesh is coarse: scatter two more points around each vertex, in the surface plane */
 		var t1 = norm(Math.abs(n[1]) < 0.9 ? [n[2], 0, -n[0]] : [0, -n[2], n[1]]);
@@ -126,7 +137,43 @@
 		brain.forEach(function (b) { for (var k = 0; k < 3; k++) b.p[k] -= (lo[k] + hi[k]) / 2; });
 	})();
 
-	var N = brain.length;
+	/* hovering lifts one region of one hemisphere: its id, its centre, and for every point how far inside
+	   the region it lies (0 at the border, 1 well inside), so the region swells from its middle */
+	var RID_R = 40, SWELL = 0.14, centres = {};
+	(function () {
+		var cell = {}, deep = {}, own = null;
+		function key(p, dx, dy, dz) { return (Math.floor(p[0] / SWELL) + dx) + ',' + (Math.floor(p[1] / SWELL) + dy) + ',' + (Math.floor(p[2] / SWELL) + dz); }
+		brain.forEach(function (b) {
+			b.rid = b.label + (b.p[0] > 0 ? 0 : RID_R);
+			var c = centres[b.rid] || (centres[b.rid] = [0, 0, 0, 0]);
+			c[0] += b.p[0]; c[1] += b.p[1]; c[2] += b.p[2]; c[3]++;
+			if (b.vert) (cell[key(b.p, 0, 0, 0)] || (cell[key(b.p, 0, 0, 0)] = [])).push(b);
+		});
+		for (var id in centres) { var c = centres[id]; centres[id] = [c[0] / c[3], c[1] / c[3], c[2] / c[3]]; }
+		brain.forEach(function (b) {
+			if (!b.vert) return;
+			var best = SWELL * SWELL, left = b.p[0] > 0;
+			for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) for (var dz = -1; dz <= 1; dz++) {
+				var list = cell[key(b.p, dx, dy, dz)];
+				if (!list) continue;
+				for (var i = 0; i < list.length; i++) {
+					var o = list[i];
+					if (o.rid === b.rid || (o.p[0] > 0) !== left) continue;
+					var ex = o.p[0] - b.p[0], ey = o.p[1] - b.p[1], ez = o.p[2] - b.p[2], d2 = ex * ex + ey * ey + ez * ez;
+					if (d2 < best) best = d2;
+				}
+			}
+			b.dome = Math.sqrt(best);
+			if (!(b.dome <= deep[b.rid])) deep[b.rid] = b.dome;
+		});
+		/* a narrow gyrus rises as much in its middle as a broad lobule does */
+		brain.forEach(function (b) {
+			if (!b.vert) { b.dome = own.dome; return; }
+			own = b;
+			var x = Math.min(1, b.dome / (0.85 * deep[b.rid]));
+			b.dome = Math.sin(1.5708 * x);
+		});
+	})();
 
 	/* response of every point to each input (0..3) and to its output (4): strength level (1..3) + order (0..1),
 	   or -1. A decision response is stored 4 higher, so one number says which output a point belongs to. */
@@ -149,6 +196,99 @@
 			if (m < INPUTS) b.resp[m] = u; else b.resp[INPUTS] = u + 4 * (m - INPUTS);
 		});
 	});
+
+	/* ---------- connectome ---------- */
+	/* one unit on the surface of each region, and the strongest structural links between them as arcs over the cortex,
+	   drawn as the network's units and links are. A link carries the signal when both regions it joins are on the
+	   active route. */
+
+	(function () {
+		var SHOW = 9.5, STEP = 0.012, units = {}, links = [], all = ROUTES.concat(OUTPUTS), k;
+		/* where a region faces, and its outermost point near the line from its centre that way */
+		var face = {};
+		brain.forEach(function (b) {
+			if (b.dim) return;
+			var f = face[b.rid] || (face[b.rid] = [0, 0, 0]);
+			f[0] += b.n[0]; f[1] += b.n[1]; f[2] += b.n[2];
+		});
+		var top = {};
+		for (var fid in face) { face[fid] = norm(face[fid]); top[fid] = [-9, -9]; }
+		brain.forEach(function (b) {
+			var f = face[b.rid], c = centres[b.rid];
+			if (!f || b.dim) return;
+			var d = [b.p[0] - c[0], b.p[1] - c[1], b.p[2] - c[2]], along = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+			var off = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] - along * along, t = top[b.rid];
+			if (off < 0.0064 && along > t[0]) t[0] = along;
+			if (along > t[1]) t[1] = along;
+		});
+		function code(ch) { var c = ch.charCodeAt(0); return c < 91 ? c - 64 : c - 70; }
+		function unit(label, side) {
+			var id = label + side * RID_R;
+			if (units[id] || !face[id]) return units[id];
+			var c = centres[id], f = face[id], h = (top[id][0] > -9 ? top[id][0] : top[id][1]) + 0.02;
+			var u = units[id] = { p: [c[0] + f[0] * h, c[1] + f[1] * h, c[2] + f[2] * h], n: f, label: label, side: side, r: [], used: 0 };
+			all.forEach(function (route) {
+				var e = route.map[label], level = e ? Math.round(e[1 + side] * 3) : 0, src = centres[route.src + side * RID_R];
+				u.r.push(level < 1 ? null : { level: level, at: e[0], u: Math.min(0.99, 0.84 * e[0] + 0.14 * Math.min(1, dist(c, src) / 1.5)) });
+			});
+			return u;
+		}
+		TRACTS.forEach(function (str, g) {
+			for (var i = 0; i < str.length; i += 3) {
+				var a = unit(code(str[i]), g === 1 ? 1 : 0), b = unit(code(str[i + 1]), g === 0 ? 0 : 1);
+				if (a && b) links.push({ a: a, b: b, w: parseInt(str[i + 2], 16), across: g === 2, show: 0 });
+			}
+		});
+		/* shown: the strongest links, and for every region on a route its strongest link to a region the signal reached earlier */
+		links.forEach(function (l) { if (l.w >= SHOW) l.show = 1; });
+		for (var id in units) all.forEach(function (route, m) {
+			var u = units[id], best = null;
+			if (!u.r[m]) return;
+			links.forEach(function (l) {
+				var o = l.a === u ? l.b : l.b === u ? l.a : null;
+				if (o && !l.across && o.r[m] && o.r[m].at < u.r[m].at && (!best || l.w > best.w)) best = l;
+			});
+			if (best) best.show = 1;
+		});
+		function response(a, b, t) {
+			var r = [-1, -1, -1, -1, -1];
+			all.forEach(function (route, m) {
+				var x = a.r[m], y = b.r[m];
+				if (!x || !y) return;
+				var v = Math.min(x.level, y.level) + x.u + (y.u - x.u) * t;
+				if (m < INPUTS) r[m] = v; else r[INPUTS] = v + 4 * (m - INPUTS);
+			});
+			return r;
+		}
+		var core = [[0, 0, 0, 0], [0, 0, 0, 0]];
+		for (var cid in units) { var cu = centres[cid], cc = core[units[cid].side]; cc[0] += cu[0]; cc[1] += cu[1]; cc[2] += cu[2]; cc[3]++; }
+		links.forEach(function (l) {
+			if (!l.show) return;
+			l.a.used = l.b.used = 1;
+			var A = l.a.p, B = l.b.p, len = dist(A, B), M = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], C = [], out;
+			if (l.across) C = [0, 0.10 + 0.5 * M[1], 0.6 * M[2]]; /* through the corpus callosum */
+			else {
+				/* an arc that clears the curve of the cortex between the two regions */
+				var c = core[l.a.side];
+				out = [l.a.n[0] + l.b.n[0], l.a.n[1] + l.b.n[1], l.a.n[2] + l.b.n[2]];
+				if (out[0] * out[0] + out[1] * out[1] + out[2] * out[2] < 0.5) out = [M[0] - c[0] / c[3], M[1] - c[1] / c[3], M[2] - c[2] / c[3]];
+				out = norm(out);
+				for (k = 0; k < 3; k++) C[k] = M[k] + out[k] * Math.min(0.24, 0.06 + 0.36 * len * len);
+			}
+			var n = Math.max(5, Math.round((len + dist(A, C) + dist(C, B)) / 2 / STEP));
+			for (var j = 0; j < n; j++) {
+				var t = 0.03 + 0.94 * (j + 0.2 + rand() * 0.6) / n, s = 1 - t, p = [];
+				for (k = 0; k < 3; k++) p[k] = s * s * A[k] + 2 * s * t * C[k] + t * t * B[k];
+				brain.push({ p: p, n: [0, 0, 0], shade: 0.1 * (l.w - 8), label: 0, edge: 0, dim: 0, wire: 1, rid: -1, dome: 0, resp: response(l.a, l.b, t) });
+			}
+		});
+		for (var uid in units) {
+			var un = units[uid];
+			if (un.used) brain.push({ p: un.p, n: un.n, shade: 0.95, label: un.label, edge: 0, dim: 0, wire: 1, rid: +uid, dome: 1, resp: response(un, un, 0) });
+		}
+	})();
+
+	var N = brain.length;
 
 	/* ---------- network ---------- */
 	/* four encoders (vision, speech, touch, language) feed shared layers, which end in two heads (action, decision) */
@@ -265,32 +405,34 @@
 	var bo = order(brain, function (o) { return o.p[2]; });
 	var no = order(net, function (o) { return o.a[2] + (o.b[2] - o.a[2]) * o.t; });
 
-	var STRIDE = 29, data = new Float32Array(N * STRIDE);
+	var STRIDE = 30, data = new Float32Array(N * STRIDE);
 	for (var r = 0; r < N; r++) {
 		var B = brain[bo[r]], T = net[no[r]], q = r * STRIDE;
 		data[q] = B.p[0]; data[q + 1] = B.p[1]; data[q + 2] = B.p[2];
 		data[q + 3] = B.n[0]; data[q + 4] = B.n[1]; data[q + 5] = B.n[2];
-		/* WebGL1 promises only eight attributes, so the output head rides with a_na and the output response with a_q */
+		/* WebGL1 promises only eight attributes, so the output head rides with a_na, the swell with a_nb and the output response with a_q */
 		data[q + 6] = T.a[0]; data[q + 7] = T.a[1]; data[q + 8] = T.a[2]; data[q + 9] = T.o;
-		data[q + 10] = T.b[0]; data[q + 11] = T.b[1]; data[q + 12] = T.b[2];
-		data[q + 13] = T.t;
-		data[q + 14] = Math.min(0.999, B.shade) + 2 * B.edge;
-		data[q + 15] = rand() * 0.999 + 2 * B.dim;
-		data[q + 16] = T.kind + 2 * B.label;
-		data[q + 17] = Math.min(1, Math.max(0, 0.84 * r / N + 0.16 * rand()));
-		data[q + 18] = T.u;
-		data[q + 19] = T.g;
-		data[q + 20] = B.resp[4];
-		for (var m = 0; m < 4; m++) { data[q + 21 + m] = B.resp[m]; data[q + 25 + m] = T.s[m]; }
+		data[q + 10] = T.b[0]; data[q + 11] = T.b[1]; data[q + 12] = T.b[2]; data[q + 13] = B.dome;
+		data[q + 14] = T.t;
+		data[q + 15] = Math.min(0.999, B.shade) + 2 * B.edge;
+		data[q + 16] = rand() * 0.999 + 2 * B.dim + 4 * (B.wire || 0);
+		data[q + 17] = T.kind + 2 * B.label;
+		data[q + 18] = Math.min(1, Math.max(0, 0.84 * r / N + 0.16 * rand()));
+		data[q + 19] = T.u;
+		data[q + 20] = T.g;
+		data[q + 21] = B.resp[4];
+		for (var m = 0; m < 4; m++) { data[q + 22 + m] = B.resp[m]; data[q + 26 + m] = T.s[m]; }
 	}
 
 	/* ---------- shaders ---------- */
 
 	var VS = [
-		'attribute vec3 a_brain, a_nrm, a_nb;',
-		'attribute vec4 a_na, a_p, a_q, a_rb, a_wn;',
+		'attribute vec3 a_brain, a_nrm;',
+		'attribute vec4 a_na, a_nb, a_p, a_q, a_rb, a_wn;',
 		'uniform mat3 u_rot;',
-		'uniform float u_morph, u_time, u_wave, u_aspect, u_px, u_zoom, u_mouseOn, u_hover, u_pass, u_still;',
+		'uniform float u_morph, u_time, u_wave, u_aspect, u_px, u_zoom, u_mouseOn, u_pass, u_still;',
+		'uniform vec2 u_hover, u_lift;',
+		'uniform vec3 u_hc0, u_hc1;',
 		'uniform vec2 u_center, u_mouse;',
 		'uniform vec4 u_mod;',
 		'uniform vec3 u_sig;',
@@ -300,9 +442,9 @@
 		'const vec3 NAVY = vec3(0.07, 0.12, 0.26);',
 		'const vec3 MIST = vec3(0.38, 0.46, 0.63);',
 		'const vec3 BLUE = vec3(0.12, 0.36, 0.77);',
-		'const vec3 INK = vec3(0.02, 0.04, 0.10);',
 		'const vec3 ACT = vec3(0.85, 0.16, 0.30);',
 		'const vec3 DEC = vec3(0.10, 0.45, 0.94);',
+		'const float LIFT = 0.05, WIDEN = 0.08, GROW = 0.40;',
 		'float wave(float u) {',
 		'  float ph = fract(u_wave - u * 0.5);',
 		'  return mix(exp(-4.0 * ph) * (1.0 - exp(-70.0 * ph)), 0.8, u_still);',
@@ -313,7 +455,8 @@
 		'void main() {',
 		'  float t0 = a_p.x;',
 		'  float edge = floor(a_p.y * 0.5), shade = a_p.y - 2.0 * edge;',
-		'  float dim = floor(a_p.z * 0.5), rnd = a_p.z - 2.0 * dim;',
+		'  float wire = floor(a_p.z * 0.25), dim = floor((a_p.z - 4.0 * wire) * 0.5), rnd = a_p.z - 4.0 * wire - 2.0 * dim;',
+		'  float unit = wire * step(0.9, shade);',
 		'  float label = floor(a_p.w * 0.5), kind = a_p.w - 2.0 * label;',
 		'  float node = 1.0 - kind;',
 		'  float core = node * t0;',
@@ -321,7 +464,12 @@
 		'  float e = k * k * (3.0 - 2.0 * k);',
 		'  float fly = sin(3.14159 * e);',
 		'  vec3 b = a_brain + a_nrm * 0.004 * sin(u_time * 1.3 + rnd * 6.2832);',
-		'  vec3 n = mix(a_na.xyz, a_nb, t0);',
+		'  /* the region under the pointer swells: its middle rises along the surface normal and spreads a little, its border stays where it is */',
+		'  float rid = label + 40.0 * step(a_brain.x, 0.0);',
+		'  vec2 hv = (1.0 - step(0.5, abs(rid - u_hover))) * (1.0 - dim) * u_lift;',
+		'  float hov = hv.x + hv.y;',
+		'  b += a_nb.w * (a_nrm * LIFT * hov + (a_brain - u_hc0) * (WIDEN * hv.x) + (a_brain - u_hc1) * (WIDEN * hv.y));',
+		'  vec3 n = mix(a_na.xyz, a_nb.xyz, t0);',
 		'  vec3 swirl = vec3(sin(rnd * 91.7), cos(rnd * 57.3), sin(rnd * 33.1 + 1.7)) * 0.17;',
 		'  vec3 pos = u_rot * (mix(b, n, e) + swirl * fly);',
 		'  float w = 5.4 - pos.z;',
@@ -332,21 +480,21 @@
 		'  float push = u_mouseOn * e * exp(-dot(dm, dm) / 0.010);',
 		'  ndc += normalize(dm + 1e-5) / vec2(u_aspect, 1.0) * push * 0.045;',
 		'  vec3 nr = u_rot * a_nrm;',
-		'  float vis = mix(mix(0.30, 1.0, smoothstep(-0.35, 0.25, nr.z)) * mix(1.0, 0.55, dim), 1.0, e);',
+				'  float vis = mix(mix(mix(0.30, 1.0, smoothstep(-0.35, 0.25, nr.z)) * mix(1.0, 0.55, dim), mix(1.0, smoothstep(-0.15, 0.2, nr.z), unit), wire), 1.0, e);',
 		'  float lit = clamp(dot(nr, vec3(-0.37, 0.74, 0.56)), 0.0, 1.0);',
 		'  float fog = mix(0.50, 1.0, smoothstep(-1.2, 1.2, pos.z));',
 		'  float act = clamp(u_mod.x * resp(a_rb.x) + u_mod.y * resp(a_rb.y) + u_mod.z * resp(a_rb.z) + u_mod.w * resp(a_rb.w), 0.0, 1.0);',
-		'  float hov = (1.0 - step(0.5, abs(label - u_hover))) * (1.0 - dim);',
 		'  vec3 tint = 0.5 + 0.5 * cos(label * 2.4 + vec3(0.0, 2.1, 4.2));',
-		'  vec3 cb = mix(mix(MIST, tint, 0.30), NAVY, max(shade, 0.6 * edge));',
+		'  vec3 cb = mix(mix(mix(MIST, tint, 0.30), NAVY, max(shade, 0.6 * edge)), mix(mix(MIST, NAVY, 0.6), NAVY, unit), wire);',
 		'  float lit2 = smoothstep(0.0, 0.45, act);',
 		'  /* the output regions answer in the second half of each wave, whatever the input */',
 		'  float isDec = step(4.5, a_q.w), ov = a_q.w - 4.0 * isDec;',
 		'  float lit3 = smoothstep(0.0, 0.45, mix(u_out.x, u_out.y, isDec) * step(0.0, a_q.w) * floor(ov) / 3.0 * wave(1.04 + 0.44 * fract(ov)));',
-		'  cb = mix(mix(mix(cb, INK, 0.8 * hov), u_sig, lit2), mix(ACT, DEC, isDec), lit3);',
+		'  /* a lit link is drawn in a deeper shade of the signal, so it stands out from the lit cortex around it */',
+		'  cb = mix(mix(cb, u_sig, lit2), mix(ACT, DEC, isDec), lit3) * mix(1.0, mix(1.0, 0.62, max(lit2, lit3)), wire);',
 		'  lit2 = max(lit2, lit3);',
-		'  float ab = mix(mix(0.72, 0.98, max(shade, 0.5 * edge)) * mix(1.0, 0.78, lit), 1.0, max(lit2, 0.7 * hov));',
-		'  float sb = mix(1.9, 2.5, shade) * (1.0 + 0.7 * lit2 + 0.35 * hov);',
+		'  float ab = mix(mix(mix(0.72, 0.98, max(shade, 0.5 * edge)) * mix(1.0, 0.78, lit), mix(0.62 + 0.6 * shade, 0.95, unit), wire), 1.0, lit2);',
+		'  float sb = mix(mix(1.9, 2.5, shade), mix(1.7, 5.6, unit), wire) * (1.0 + 0.7 * lit2) * (1.0 + GROW * hov * mix(0.6, 1.0, a_nb.w));',
 		'  float gn = wave(a_q.y) * mix(0.65, 1.0, a_q.z);',
 		'  float pulse = smoothstep(0.0, 0.45, dot(a_wn, u_mod) * gn);',
 		'  float head = step(1.5, a_na.w);',
@@ -361,8 +509,9 @@
 		'  v_occ = u_pass;',
 		'  if (u_pass > 0.5) {',
 		'    /* occluder pass: the part of the brain that has not left yet hides what is behind it */',
-		'    gl_PointSize = 10.5 * u_px * u_zoom * 5.4 / w;',
-		'    gl_Position = e > 0.0005 ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(ndc, depth + 0.07, 1.0);',
+		'    /* a link also hides the cortex right under it, which leaves it a thin clear margin */',
+		'    gl_PointSize = mix(10.5, sb + 2.4, wire) * u_px * u_zoom * 5.4 / w;',
+		'    gl_Position = e > 0.0005 ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(ndc, depth + mix(0.07, 0.003, wire), 1.0);',
 		'  } else {',
 		'    gl_PointSize = max(1.0, mix(sb, sn, e) * u_px * u_zoom * 5.4 / w);',
 		'    gl_Position = vec4(ndc, depth, 1.0);',
@@ -397,14 +546,14 @@
 
 	gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
 	gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-	[['a_brain', 3, 0], ['a_nrm', 3, 3], ['a_na', 4, 6], ['a_nb', 3, 10], ['a_p', 4, 13], ['a_q', 4, 17], ['a_rb', 4, 21], ['a_wn', 4, 25]].forEach(function (a) {
+	[['a_brain', 3, 0], ['a_nrm', 3, 3], ['a_na', 4, 6], ['a_nb', 4, 10], ['a_p', 4, 14], ['a_q', 4, 18], ['a_rb', 4, 22], ['a_wn', 4, 26]].forEach(function (a) {
 		var loc = gl.getAttribLocation(prog, a[0]);
 		if (loc < 0) return;
 		gl.enableVertexAttribArray(loc);
 		gl.vertexAttribPointer(loc, a[1], gl.FLOAT, false, STRIDE * 4, a[2] * 4);
 	});
 	var U = {};
-	['u_rot', 'u_morph', 'u_time', 'u_wave', 'u_aspect', 'u_px', 'u_zoom', 'u_mouseOn', 'u_hover', 'u_pass', 'u_center', 'u_mouse', 'u_mod', 'u_sig', 'u_out', 'u_still'].forEach(function (n) {
+	['u_rot', 'u_morph', 'u_time', 'u_wave', 'u_aspect', 'u_px', 'u_zoom', 'u_mouseOn', 'u_hover', 'u_lift', 'u_hc0', 'u_hc1', 'u_pass', 'u_center', 'u_mouse', 'u_mod', 'u_sig', 'u_out', 'u_still'].forEach(function (n) {
 		U[n] = gl.getUniformLocation(prog, n);
 	});
 	gl.enable(gl.DEPTH_TEST);
@@ -633,6 +782,15 @@
 
 	/* hover: which atlas region is under the pointer */
 	var hover = -1;
+	/* two slots, so the region the pointer has just left can settle while the next one rises */
+	var slots = [{ id: -9, x: 0, v: 0, on: 0 }, { id: -9, x: 0, v: 0, on: 0 }];
+	function liftTo(id) {
+		var s = slots[0].id === id ? slots[0] : slots[1].id === id ? slots[1] : null;
+		slots[0].on = slots[1].on = 0;
+		if (id < 0) return;
+		if (!s) { s = slots[0].x <= slots[1].x ? slots[0] : slots[1]; s.id = id; s.x = s.v = 0; }
+		s.on = 1;
+	}
 	function pick(rot) {
 		var best = -1, bz = -9, aspect = W / H;
 		for (var i = 0; i < N; i++) {
@@ -718,9 +876,17 @@
 		if (moved || hover >= 0) {
 			moved = false;
 			var hit = (morph < 0.08 && !dragging && mouseTarget) ? pick(rot) : -1;
-			hover = hit < 0 ? -1 : brain[hit].label;
+			hover = hit < 0 ? -1 : brain[hit].rid;
+			liftTo(hover);
 			showTip(hit);
 		}
+		slots.forEach(function (s) {
+			if (frozen || reduce) { s.x = s.on; s.v = 0; return; }
+			/* a spring with a little overshoot on the way up */
+			s.v += (240 * (s.on - s.x) - (s.on ? 20 : 30) * s.v) * dt;
+			s.x = Math.max(0, s.x + s.v * dt);
+			if (!s.on && s.x < 0.002) { s.x = s.v = 0; s.id = -9; }
+		});
 
 		gl.depthMask(true);
 		gl.colorMask(true, true, true, true);
@@ -734,7 +900,11 @@
 		gl.uniform1f(U.u_px, dpr * Math.max(0.8, Math.min(1.25, H / 820)));
 		gl.uniform1f(U.u_zoom, zoom);
 		gl.uniform1f(U.u_mouseOn, mouseOn);
-		gl.uniform1f(U.u_hover, hover < 0 ? -9 : hover);
+		gl.uniform2f(U.u_hover, slots[0].id, slots[1].id);
+		gl.uniform2f(U.u_lift, slots[0].x, slots[1].x);
+		var c0 = centres[slots[0].id] || [0, 0, 0], c1 = centres[slots[1].id] || [0, 0, 0];
+		gl.uniform3f(U.u_hc0, c0[0], c0[1], c0[2]);
+		gl.uniform3f(U.u_hc1, c1[0], c1[1], c1[2]);
 		gl.uniform2f(U.u_center, center[0], center[1] + shiftY);
 		gl.uniform2f(U.u_mouse, mouse[0], mouse[1]);
 		gl.uniform4f(U.u_mod, mod[0], mod[1], mod[2], mod[3]);

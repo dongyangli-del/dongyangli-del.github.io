@@ -48,8 +48,9 @@
 		{ src: 20, map: { 20: [0, .8, .8], 10: [.14, .9, .7], 6: [.32, 1, .35], 8: [.42, .6, 0], 7: [.5, 1, .3], 30: [.56, .8, .3], 14: [.66, .9, .3], 1: [.7, .6, 0], 29: [.74, .6, 0], 32: [.8, .6, 0], 19: [.88, 1, .3], 17: [.9, .8, 0], 18: [.93, .7, 0] } }
 	];
 	var OUTPUTS = [
-		/* action, the physical output: premotor and Broca's area (speaking, left dominant), then motor cortex */
-		{ src: 3, map: { 3: [0, 1, 1], 19: [0, 1, .35], 17: [.25, 1, .35], 23: [.55, 1, 1], 16: [.75, 1, 1] } },
+		/* action, the physical output: premotor and Broca's area (speaking, left dominant), then motor cortex,
+		   with somatosensory cortex across the central sulcus following more weakly (it guides the movement) */
+		{ src: 3, map: { 3: [0, 1, 1], 19: [0, 1, .35], 17: [.25, 1, .35], 23: [.5, 1, 1], 16: [.7, 1, 1], 21: [.82, .6, .6] } },
 		/* decision, reasoning and control: lateral prefrontal, orbitofrontal, anterior cingulate */
 		{ src: 26, map: { 26: [0, 1, 1], 18: [.3, .8, .8], 11: [.4, .8, .8], 27: [.5, .5, .5], 31: [.6, .8, .8], 13: [.7, .8, .8], 25: [.7, .8, .8], 2: [.75, .8, .8] } }
 	];
@@ -514,7 +515,24 @@
 		if (el) el.addEventListener('click', function () { goal = d[1]; manualUntil = performance.now() + 9000; });
 	});
 
-	/* modality: cycles on its own until the reader picks one */
+	/* The order the scene plays on its own is drawn afresh on every visit. Each input stays for two waves and
+	   meets both outputs; inputs come in shuffled rounds of three, and no input plays twice in a row. */
+	var playIn = [], playOut = [];
+	function inputAt(k) {
+		while (playIn.length <= k) {
+			var bag = [0, 1, 2];
+			for (var i = 2; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
+			if (playIn.length && bag[0] === playIn[playIn.length - 1]) { var w = 1 + Math.floor(Math.random() * 2); bag[0] = bag[w]; bag[w] = playIn[playIn.length - 1]; }
+			playIn = playIn.concat(bag);
+		}
+		return playIn[k];
+	}
+	function outputAt(k) {
+		while (playOut.length <= k) { var first = Math.random() < 0.5 ? 0 : 1; playOut.push(first, 1 - first); }
+		return playOut[k];
+	}
+
+	/* modality: plays on its own until the reader picks one */
 	var RATE = 0.30, picked = 'mod' in params ? params.mod : -1, current = -1, mod = [0, 0, 0];
 	var buttons = document.querySelectorAll('[data-mod-pick]');
 	Array.prototype.forEach.call(buttons, function (b) {
@@ -526,7 +544,7 @@
 		root.setAttribute('data-mod', m);
 		Array.prototype.forEach.call(buttons, function (b) { b.setAttribute('aria-pressed', +b.getAttribute('data-mod-pick') === m ? 'true' : 'false'); });
 	}
-	/* output: alternates on its own until the reader picks one */
+	/* output: plays on its own until the reader picks one */
 	var pickedOut = 'out' in params ? params.out : -1, currentOut = -1, outw = [0, 0];
 	var outButtons = document.querySelectorAll('[data-out-pick]');
 	Array.prototype.forEach.call(outButtons, function (b) {
@@ -593,9 +611,9 @@
 		root.setAttribute('data-scene', morph < 0.5 ? 'brain' : 'net');
 
 		var wave = time * RATE;
-		setModality(picked >= 0 ? picked : Math.floor(wave / 2) % 3);
+		setModality(picked >= 0 ? picked : inputAt(Math.floor(wave / 2)));
 		/* switch outputs half a wave late, just before the signal reaches them */
-		setOutput(pickedOut >= 0 ? pickedOut : Math.floor(wave + 0.5) % 2);
+		setOutput(pickedOut >= 0 ? pickedOut : outputAt(Math.max(0, Math.floor(wave - 0.5))));
 		for (var o = 0; o < 2; o++) outw[o] += ((o === currentOut ? 1 : 0) - outw[o]) * (frozen ? 1 : 0.10);
 		for (var m = 0; m < 3; m++) mod[m] += ((m === current ? 1 : 0) - mod[m]) * (frozen ? 1 : 0.10);
 

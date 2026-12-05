@@ -219,8 +219,12 @@ body.home { overflow: hidden; }
   .hint, .credit { display: none; }
 }
 
-@media (max-width: 340px) {
+@media (max-width: 380px) {
   .mods { gap: 8px; font-size: 12px; }
-  .mods button { gap: 4px; }
+}
+
+@media (max-width: 340px) {
+  .mods { gap: 6px; font-size: 11px; }
+  .mods button { gap: 3px; }
   .dial input { width: 110px; }
 }

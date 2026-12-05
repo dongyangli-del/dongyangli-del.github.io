@@ -3,7 +3,7 @@
  * Cortex: FreeSurfer fsaverage5 pial surface with sulcal depth (as distributed with nilearn),
  * parcellated with the Desikan-Killiany atlas (Desikan et al., NeuroImage 2006; labels as
  * distributed with abagen). Cerebrum only.
- * The input pathways (vision, hearing, text) and the output pathways (action, decision) are
+ * The input pathways (vision, speech, language) and the output pathways (action, decision) are
  * simplified textbook routes, not measured activations.
  */
 (function () {
@@ -40,10 +40,12 @@
 	var ROUTES = [
 		/* vision: V1, then the ventral and dorsal streams */
 		{ src: 20, map: { 20: [0, 1, 1], 4: [.12, 1, 1], 12: [.12, 1, 1], 10: [.28, 1, 1], 6: [.48, 1, 1], 8: [.58, .8, .8], 28: [.5, .8, .8], 7: [.6, .6, .6], 24: [.6, .5, .5], 15: [.7, .6, .6] } },
-		/* hearing: auditory cortex, then superior and middle temporal */
-		{ src: 33, map: { 33: [0, 1, 1], 29: [.25, 1, .9], 1: [.5, .9, .6], 14: [.7, .8, .45], 30: [.85, .4, .3] } },
-		/* text: visual cortex, left fusiform, then the left temporal and parietal language areas */
-		{ src: 20, map: { 20: [0, .8, .8], 10: [.14, .9, .7], 6: [.32, 1, .35], 8: [.42, .6, 0], 7: [.5, 1, .3], 30: [.56, .8, .3], 14: [.7, .9, .3], 1: [.74, .6, 0], 29: [.78, .6, 0], 32: [.96, .5, 0] } }
+		/* speech, heard and understood: auditory cortex and superior temporal gyrus on both sides, then the left
+		   language network. Ventral stream: superior temporal sulcus, middle temporal, anterior temporal (meaning).
+		   Dorsal stream: supramarginal (sound to articulation). Both reach the left inferior frontal gyrus. */
+		{ src: 33, map: { 33: [0, 1, 1], 29: [.15, 1, .9], 1: [.32, 1, .6], 14: [.45, 1, .4], 30: [.5, .6, .3], 32: [.68, .8, .3], 7: [.72, .6, 0], 19: [.86, 1, .3], 17: [.88, .8, .3], 18: [.92, .6, 0] } },
+		/* language, as read: visual cortex, left fusiform, then the same left language network */
+		{ src: 20, map: { 20: [0, .8, .8], 10: [.14, .9, .7], 6: [.32, 1, .35], 8: [.42, .6, 0], 7: [.5, 1, .3], 30: [.56, .8, .3], 14: [.66, .9, .3], 1: [.7, .6, 0], 29: [.74, .6, 0], 32: [.8, .6, 0], 19: [.88, 1, .3], 17: [.9, .8, 0], 18: [.93, .7, 0] } }
 	];
 	var OUTPUTS = [
 		/* action, the physical output: premotor and Broca's area (speaking, left dominant), then motor cortex */
@@ -137,7 +139,7 @@
 	});
 
 	/* ---------- network ---------- */
-	/* three encoders (vision, hearing, text) feed shared layers, which end in two heads (action, decision) */
+	/* three encoders (vision, speech, language) feed shared layers, which end in two heads (action, decision) */
 
 	var HOPS = 5, SPAN = 1.12, TAU = 6.283185;
 	var nodes = [], layers = [[], [], [], [], [], []];
@@ -146,7 +148,7 @@
 		layers[l].push(nodes.length);
 		nodes.push({ p: [x, y, zOf(l)], l: l, m: m, w: m < 0 ? [0, 0, 0] : [m === 0 ? 1 : 0, m === 1 ? 1 : 0, m === 2 ? 1 : 0], inc: 0, out: 0, g: rand() });
 	}
-	/* encoders are stacked: vision on top, speech in the middle, text below */
+	/* encoders are stacked: vision on top, speech in the middle, language below */
 	[[3, 0.47, 0.095], [4, 0.44, 0.125]].forEach(function (e, l) {
 		for (var m = 0; m < 3; m++) {
 			var cx = (m === 1 ? -0.10 : 0.08), cy = e[1] * (1 - m);

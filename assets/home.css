@@ -67,7 +67,7 @@ body.home { overflow: hidden; }
 .dial {
   position: fixed;
   left: var(--cx, 69%);
-  bottom: max(7vh, calc(50vh - 380px));
+  bottom: var(--ctl, max(7vh, calc(50vh - 380px)));
   transform: translate(-50%, calc(var(--pull, 0px) * 0.6));
   display: flex;
   align-items: center;
@@ -105,7 +105,7 @@ body.home { overflow: hidden; }
 .mods {
   position: fixed;
   left: var(--cx, 69%);
-  bottom: calc(max(7vh, calc(50vh - 380px)) + 35px);
+  bottom: calc(var(--ctl, max(7vh, calc(50vh - 380px))) + 35px);
   transform: translate(-50%, calc(var(--pull, 0px) * 0.6));
   display: flex;
   align-items: center;

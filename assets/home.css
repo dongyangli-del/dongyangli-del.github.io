@@ -33,9 +33,16 @@ body.home { overflow: hidden; }
   width: 100%;
   max-width: 980px;
   margin: 0 auto;
-  padding: 0 24px 6vh;
+  padding: 0 24px;
+  transform: translateY(var(--pull, 0px));
 }
-.hero-in > * { max-width: 400px; }
+.hero-in > * { max-width: 400px; opacity: 0; animation: rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+.hero-in > :nth-child(1) { animation-delay: 0.05s; }
+.hero-in > :nth-child(2) { animation-delay: 0.13s; }
+.hero-in > :nth-child(3) { animation-delay: 0.21s; }
+.hero-in > :nth-child(4) { animation-delay: 0.29s; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .hero-in > * { opacity: 1; animation: none; } }
 .hero h1 { font-size: 52px; margin: 0; }
 .hero h1 span { font-size: 28px; }
 .hero .role { margin: 8px 0 0; font-size: 18px; color: var(--soft); }
@@ -61,7 +68,7 @@ body.home { overflow: hidden; }
   position: fixed;
   left: var(--cx, 69%);
   bottom: max(7vh, calc(50vh - 380px));
-  transform: translateX(-50%);
+  transform: translate(-50%, calc(var(--pull, 0px) * 0.6));
   display: flex;
   align-items: center;
   gap: 14px;
@@ -99,14 +106,21 @@ body.home { overflow: hidden; }
   position: fixed;
   left: var(--cx, 69%);
   bottom: calc(max(7vh, calc(50vh - 380px)) + 35px);
-  transform: translateX(-50%);
+  transform: translate(-50%, calc(var(--pull, 0px) * 0.6));
   display: flex;
   align-items: center;
-  gap: 18px;
+  --g: 18px;
+  gap: var(--g);
   font-size: 14.5px;
   color: var(--soft);
   white-space: nowrap;
 }
+.mods .grp { display: flex; align-items: center; gap: var(--g); }
+/* when one row does not fit, inputs and outputs take a row each (home.js decides) */
+.mods.stack { flex-direction: column; align-items: flex-start; gap: 0; }
+.mods.stack .lab { min-width: 3.1em; }
+.mods.stack .sep { display: none; }
+.mods.stack button { padding: 5px 1px; }
 .mods .lab { color: #9aa1ad; }
 .mods button {
   font: inherit;
@@ -131,10 +145,12 @@ body.home { overflow: hidden; }
 .mods [data-mod-pick="0"] i { border-color: #ed730f; }
 .mods [data-mod-pick="1"] i { border-color: #05948c; }
 .mods [data-mod-pick="2"] i { border-color: #8c45d9; }
-[data-mod="0"] .mods [data-mod-pick="0"], [data-mod="1"] .mods [data-mod-pick="1"], [data-mod="2"] .mods [data-mod-pick="2"] { color: var(--text); }
+.mods [data-mod-pick="3"] i { border-color: #61a61a; }
+[data-mod="0"] .mods [data-mod-pick="0"], [data-mod="1"] .mods [data-mod-pick="1"], [data-mod="2"] .mods [data-mod-pick="2"], [data-mod="3"] .mods [data-mod-pick="3"] { color: var(--text); }
 [data-mod="0"] .mods [data-mod-pick="0"] i { background: #ed730f; }
 [data-mod="1"] .mods [data-mod-pick="1"] i { background: #05948c; }
 [data-mod="2"] .mods [data-mod-pick="2"] i { background: #8c45d9; }
+[data-mod="3"] .mods [data-mod-pick="3"] i { background: #61a61a; }
 .mods .sep { width: 1px; height: 13px; background: #d0d5dc; }
 .mods [data-out-pick="0"] i { border-color: #d9294d; }
 .mods [data-out-pick="1"] i { border-color: #1a73f0; }
@@ -159,6 +175,7 @@ body.home { overflow: hidden; }
 
 .hint, .credit {
   position: fixed;
+  transform: translateY(calc(var(--pull, 0px) * 0.6));
   bottom: 18px;
   margin: 0;
   font-size: 13px;
@@ -195,36 +212,35 @@ body.home { overflow: hidden; }
   .cta { margin-top: 14px; }
   .btn { padding: 6px 14px; font-size: 14.5px; }
   .dial { bottom: 8px; font-size: 13px; }
-  .mods { bottom: 28px; font-size: 13px; gap: 11px; }
+  .mods { bottom: 28px; font-size: 13px; --g: 11px; }
   .mods .lab, .hint, .credit { display: none; }
+  .mods.stack { align-items: center; }
 }
 
 @media (max-aspect-ratio: 115/100) {
   .hero { inset: 48px 0 0; align-items: flex-end; }
-  .hero-in { padding: 0 20px 128px; }
+  .hero-in { padding: 0 20px 144px; }
   .hero-in > * { max-width: none; }
   .hero h1 { font-size: 36px; }
   .hero h1 span { font-size: 22px; display: inline; margin-left: 10px; }
   .hero .role { font-size: 15.5px; margin-top: 4px; }
   .hero .tag { font-size: 16.5px; margin-top: 12px; }
   .cta { margin-top: 16px; }
-  .dial { left: 50%; bottom: 38px; font-size: 13.5px; gap: 10px; }
-  .mods { left: 50%; bottom: 66px; font-size: 13px; gap: 11px; }
+  .dial { left: 50%; bottom: 32px; font-size: 13.5px; gap: 10px; }
+  .mods { left: 50%; bottom: 60px; font-size: 13px; --g: 11px; }
   .no-gl .hero { align-items: center; }
   .no-gl .hero-in { padding-bottom: 6vh; }
   .mods button { gap: 5px; }
-  .mods .sep { margin: 0 1px; }
-  .mods .lab { display: none; }
   .dial input { width: 130px; }
   .hint, .credit { display: none; }
 }
 
 @media (max-width: 380px) {
-  .mods { gap: 8px; font-size: 12px; }
+  .mods { --g: 8px; font-size: 12px; }
 }
 
 @media (max-width: 340px) {
-  .mods { gap: 6px; font-size: 11px; }
+  .mods { --g: 6px; font-size: 11px; }
   .mods button { gap: 3px; }
   .dial input { width: 110px; }
 }

@@ -1,0 +1,664 @@
+/* Landing scene: a point cloud that morphs between a brain and a multimodal neural network.
+ *
+ * Cortex: FreeSurfer fsaverage5 pial surface with sulcal depth (as distributed with nilearn),
+ * parcellated with the Desikan-Killiany atlas (Desikan et al., NeuroImage 2006; labels as
+ * distributed with abagen). Cerebrum only.
+ * The input pathways (vision, hearing, text) and the output pathways (action, decision) are
+ * simplified textbook routes, not measured activations.
+ */
+(function () {
+	'use strict';
+
+	var canvas = document.getElementById('scene');
+	var slider = document.getElementById('morph');
+	var tip = document.getElementById('region');
+	var root = document.documentElement;
+	if (!canvas) return;
+	var gl = canvas.getContext('webgl', { antialias: false, alpha: false });
+	function fail(err) {
+		root.classList.add('no-gl');
+		if (err && window.console) console.error(err);
+	}
+	if (!gl) { fail(); return; }
+
+	var REGIONS = [
+		['', ''],
+		['Banks of the superior temporal sulcus', '颞上沟后部'], ['Caudal anterior cingulate cortex', '尾侧前扣带回'],
+		['Caudal middle frontal gyrus', '额中回尾部'], ['Cuneus', '楔叶'], ['Entorhinal cortex', '内嗅皮层'], ['Fusiform gyrus', '梭状回'],
+		['Inferior parietal cortex', '顶下小叶（角回）'], ['Inferior temporal gyrus', '颞下回'], ['Isthmus of the cingulate gyrus', '扣带回峡部'],
+		['Lateral occipital cortex', '外侧枕叶'], ['Lateral orbitofrontal cortex', '外侧眶额皮层'], ['Lingual gyrus', '舌回'],
+		['Medial orbitofrontal cortex', '内侧眶额皮层'], ['Middle temporal gyrus', '颞中回'], ['Parahippocampal gyrus', '海马旁回'],
+		['Paracentral lobule', '中央旁小叶'], ['Pars opercularis', '额下回岛盖部'], ['Pars orbitalis', '额下回眶部'],
+		['Pars triangularis', '额下回三角部'], ['Pericalcarine cortex', '距状沟周围皮层'], ['Postcentral gyrus', '中央后回'],
+		['Posterior cingulate cortex', '后扣带回'], ['Precentral gyrus', '中央前回'], ['Precuneus', '楔前叶'],
+		['Rostral anterior cingulate cortex', '喙侧前扣带回'], ['Rostral middle frontal gyrus', '额中回喙部'], ['Superior frontal gyrus', '额上回'],
+		['Superior parietal lobule', '顶上小叶'], ['Superior temporal gyrus', '颞上回'], ['Supramarginal gyrus', '缘上回'],
+		['Frontal pole', '额极'], ['Temporal pole', '颞极'], ['Transverse temporal gyrus', '颞横回'], ['Insula', '岛叶']
+	];
+
+	/* label: [order along the route, strength left, strength right] */
+	var ROUTES = [
+		/* vision: V1, then the ventral and dorsal streams */
+		{ src: 20, map: { 20: [0, 1, 1], 4: [.12, 1, 1], 12: [.12, 1, 1], 10: [.28, 1, 1], 6: [.48, 1, 1], 8: [.58, .8, .8], 28: [.5, .8, .8], 7: [.6, .6, .6], 24: [.6, .5, .5], 15: [.7, .6, .6] } },
+		/* hearing: auditory cortex, then superior and middle temporal */
+		{ src: 33, map: { 33: [0, 1, 1], 29: [.25, 1, .9], 1: [.5, .9, .6], 14: [.7, .8, .45], 30: [.85, .4, .3] } },
+		/* text: visual cortex, left fusiform, then the left temporal and parietal language areas */
+		{ src: 20, map: { 20: [0, .8, .8], 10: [.14, .9, .7], 6: [.32, 1, .35], 8: [.42, .6, 0], 7: [.5, 1, .3], 30: [.56, .8, .3], 14: [.7, .9, .3], 1: [.74, .6, 0], 29: [.78, .6, 0], 32: [.96, .5, 0] } }
+	];
+	var OUTPUTS = [
+		/* action, the physical output: premotor and Broca's area (speaking, left dominant), then motor cortex */
+		{ src: 3, map: { 3: [0, 1, 1], 19: [0, 1, .35], 17: [.25, 1, .35], 23: [.55, 1, 1], 16: [.75, 1, 1] } },
+		/* decision, reasoning and control: lateral prefrontal, orbitofrontal, anterior cingulate */
+		{ src: 26, map: { 26: [0, 1, 1], 18: [.3, .8, .8], 11: [.4, .8, .8], 27: [.5, .5, .5], 31: [.6, .8, .8], 13: [.7, .8, .8], 25: [.7, .8, .8], 2: [.75, .8, .8] } }
+	];
+	var COLORS = [[0.93, 0.45, 0.06], [0.02, 0.58, 0.55], [0.55, 0.27, 0.85]];
+
+	/* ---------- helpers ---------- */
+
+	var seed = 20261205;
+	function rand() {
+		seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+		var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+		t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+		return ((t ^ t >>> 14) >>> 0) / 4294967296;
+	}
+	function randDir() {
+		var z = rand() * 2 - 1, a = rand() * 6.283185, r = Math.sqrt(1 - z * z);
+		return [r * Math.cos(a), z, r * Math.sin(a)];
+	}
+	function smooth(a, b, x) {
+		var t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+		return t * t * (3 - 2 * t);
+	}
+	function norm(v) {
+		var l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+		return [v[0] / l, v[1] / l, v[2] / l];
+	}
+	function dist(a, b) {
+		var x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+		return Math.sqrt(x * x + y * y + z * z);
+	}
+
+	fetch('./assets/brain.bin').then(function (r) {
+		if (!r.ok) throw new Error('brain.bin ' + r.status);
+		return r.arrayBuffer();
+	}).then(start).catch(fail);
+
+	function start(buf) {
+
+	/* ---------- brain ---------- */
+	/* x: left hemisphere (+) to right (-), y: up, z: front (+) to back (-) */
+
+	var brain = []; /* {p, n, shade, label, edge, dim} */
+	var view = new DataView(buf), count = Math.floor(buf.byteLength / 12);
+	for (var i = 0; i < count; i++) {
+		var o = i * 12, flags = view.getUint8(o + 11);
+		var p = [view.getInt16(o, true) / 16000, view.getInt16(o + 2, true) / 16000, view.getInt16(o + 4, true) / 16000];
+		var n = norm([view.getInt8(o + 6), view.getInt8(o + 7), view.getInt8(o + 8)]);
+		var sh = smooth(0.40, 0.72, view.getUint8(o + 9) / 255);
+		var lab = view.getUint8(o + 10), edge = flags & 1, dim = (flags >> 1) & 1;
+		brain.push({ p: p, n: n, shade: sh, label: lab, edge: edge, dim: dim });
+		if (dim) continue;
+		/* the mesh is coarse: scatter two more points around each vertex, in the surface plane */
+		var t1 = norm(Math.abs(n[1]) < 0.9 ? [n[2], 0, -n[0]] : [0, -n[2], n[1]]);
+		var t2 = [n[1] * t1[2] - n[2] * t1[1], n[2] * t1[0] - n[0] * t1[2], n[0] * t1[1] - n[1] * t1[0]];
+		for (var c = 0; c < 2; c++) {
+			var ang = rand() * 6.283185, rad = 0.019 * Math.sqrt(0.25 + 0.75 * rand());
+			var cx = Math.cos(ang) * rad, sx = Math.sin(ang) * rad;
+			brain.push({
+				p: [p[0] + t1[0] * cx + t2[0] * sx, p[1] + t1[1] * cx + t2[1] * sx, p[2] + t1[2] * cx + t2[2] * sx],
+				n: n, shade: Math.min(1, Math.max(0, sh + (rand() - 0.5) * 0.12)), label: lab, edge: 0, dim: 0
+			});
+		}
+	}
+
+	var N = brain.length;
+
+	/* response of every point to each input (0..2) and to its output (3): strength level (1..3) + order (0..1),
+	   or -1. A decision response is stored 4 higher, so one number says which output a point belongs to. */
+	ROUTES.concat(OUTPUTS).forEach(function (route, m) {
+		var cen = [[0, 0, 0, 0], [0, 0, 0, 0]];
+		brain.forEach(function (b) {
+			if (b.label !== route.src) return;
+			var c = cen[b.p[0] > 0 ? 0 : 1];
+			c[0] += b.p[0]; c[1] += b.p[1]; c[2] += b.p[2]; c[3]++;
+		});
+		brain.forEach(function (b) {
+			var e = route.map[b.label], side = b.p[0] > 0 ? 0 : 1;
+			if (!b.resp) b.resp = [-1, -1, -1, -1];
+			if (!e) return;
+			var level = Math.round(e[1 + side] * 3);
+			if (level < 1) return;
+			var c = cen[side], d = c[3] ? dist(b.p, [c[0] / c[3], c[1] / c[3], c[2] / c[3]]) : 0;
+			var u = 0.84 * e[0] + 0.14 * Math.min(1, d / 1.5) + 0.02 * rand();
+			u = level + Math.min(0.99, Math.max(0, u));
+			if (m < 3) b.resp[m] = u; else b.resp[3] = u + 4 * (m - 3);
+		});
+	});
+
+	/* ---------- network ---------- */
+	/* three encoders (vision, hearing, text) feed shared layers, which end in two heads (action, decision) */
+
+	var HOPS = 5, SPAN = 1.12, TAU = 6.283185;
+	var nodes = [], layers = [[], [], [], [], [], []];
+	function zOf(l) { return SPAN - 2 * SPAN * l / HOPS; }
+	function addNode(x, y, l, m) {
+		layers[l].push(nodes.length);
+		nodes.push({ p: [x, y, zOf(l)], l: l, m: m, w: m < 0 ? [0, 0, 0] : [m === 0 ? 1 : 0, m === 1 ? 1 : 0, m === 2 ? 1 : 0], inc: 0, out: 0, g: rand() });
+	}
+	/* encoders are stacked: vision on top, speech in the middle, text below */
+	[[3, 0.47, 0.095], [4, 0.44, 0.125]].forEach(function (e, l) {
+		for (var m = 0; m < 3; m++) {
+			var cx = (m === 1 ? -0.10 : 0.08), cy = e[1] * (1 - m);
+			for (var k = 0; k < e[0]; k++) {
+				var th = TAU * k / e[0] + l * 0.5 + m * 1.1;
+				addNode(cx + e[2] * Math.cos(th), cy + e[2] * Math.sin(th), l, m);
+			}
+		}
+	});
+	[[12, 0.52], [10, 0.43], [6, 0.25]].forEach(function (g, k) {
+		for (var a = 0; a < g[0]; a++) {
+			var th = TAU * a / g[0] + k * 0.37 + 0.26;
+			addNode(g[1] * Math.cos(th), g[1] * Math.sin(th), k + 2, -1);
+		}
+	});
+	for (var oh = 0; oh < 2; oh++) {
+		for (var ok = 0; ok < 3; ok++) {
+			var ot = TAU * ok / 3 + 0.5 + oh;
+			addNode(0.085 * Math.cos(ot), (oh ? -0.22 : 0.22) + 0.085 * Math.sin(ot), HOPS, -1);
+			nodes[nodes.length - 1].out = oh + 1;
+		}
+	}
+
+	var edges = [], seen = {};
+	function link(a, b) {
+		var key = a + '-' + b;
+		if (b === undefined || seen[key]) return;
+		seen[key] = 1;
+		edges.push({ a: a, b: b, l: nodes[a].l, j: (rand() - 0.5) * 0.06, g: rand() });
+	}
+	function d2(a, b) {
+		var x = nodes[a].p[0] - nodes[b].p[0], y = nodes[a].p[1] - nodes[b].p[1];
+		return x * x + y * y;
+	}
+	function wire(l) {
+		layers[l].forEach(function (a) {
+			var to = layers[l + 1].filter(function (b) { return l > 0 || nodes[b].m === nodes[a].m; });
+			to.sort(function (u, v) { return d2(a, u) - d2(a, v); });
+			link(a, to[0]); link(a, to[1]);
+			if (l !== 1) link(a, to[2 + Math.floor(rand() * Math.min(2, to.length - 2))]);
+		});
+		layers[l + 1].forEach(function (b) {
+			var from = layers[l].filter(function (a) { return l > 0 || nodes[a].m === nodes[b].m; });
+			from.sort(function (u, v) { return d2(u, b) - d2(v, b); });
+			link(from[0], b);
+		});
+	}
+	for (var l = 0; l < HOPS; l++) wire(l);
+
+	/* how strongly each shared unit follows each modality: averaged over its inputs */
+	function mixLayer(ll) {
+		edges.forEach(function (e) {
+			if (nodes[e.b].l !== ll) return;
+			var a = nodes[e.a], b = nodes[e.b];
+			for (var m = 0; m < 3; m++) b.w[m] += a.w[m];
+			b.inc++;
+		});
+		layers[ll].forEach(function (id) {
+			var nd = nodes[id];
+			for (var m = 0; m < 3; m++) nd.w[m] /= nd.inc || 1;
+		});
+	}
+	for (var ll = 2; ll <= HOPS; ll++) mixLayer(ll);
+	nodes.forEach(function (nd) {
+		nd.s = nd.out ? [0, 0, 0] : nd.m < 0 ? nd.w.map(function (v) { return smooth(0.10, 0.55, v); }) : nd.w.slice();
+	});
+
+	var net = []; /* {a, b, t, u, kind, g, s, o} */
+	var PER_NODE = 170, NODE_R = 0.050;
+	nodes.forEach(function (nd) {
+		for (var k = 0; k < PER_NODE; k++) {
+			var d = randDir(), r = k === 0 ? 0 : NODE_R * (k % 3 === 0 ? Math.cbrt(rand()) * 0.85 : 1);
+			var p = [nd.p[0] + d[0] * r, nd.p[1] + d[1] * r, nd.p[2] + d[2] * r];
+			net.push({ a: p, b: p, t: k === 0 ? 1 : 0, u: nd.l / HOPS, kind: 0, g: nd.g, s: nd.s, o: nd.out });
+		}
+	});
+	var left = N - net.length, total = 0;
+	edges.forEach(function (e) { e.len = dist(nodes[e.a].p, nodes[e.b].p); total += e.len; });
+	var used = 0;
+	edges.forEach(function (e, idx) {
+		var n = idx === edges.length - 1 ? left - used : Math.round(left * e.len / total);
+		n = Math.max(0, Math.min(n, left - used));
+		used += n;
+		var sa = nodes[e.a].s, sb = nodes[e.b].s;
+		var s = [Math.min(sa[0], sb[0]), Math.min(sa[1], sb[1]), Math.min(sa[2], sb[2])];
+		for (var k = 0; k < n; k++) {
+			var t = 0.075 + 0.85 * (k + rand() * 0.6) / n;
+			net.push({ a: nodes[e.a].p, b: nodes[e.b].p, t: t, u: (e.l + t) / HOPS + e.j, kind: 1, g: e.g, s: s, o: nodes[e.b].out });
+		}
+	});
+	while (net.length < N) net.push(net[Math.floor(rand() * net.length)]);
+
+	/* ---------- pair brain points with network points, front to back ---------- */
+
+	function order(arr, zf) {
+		var idx = [], key = [];
+		for (var i = 0; i < arr.length; i++) { idx.push(i); key.push(zf(arr[i]) + (rand() - 0.5) * 0.25); }
+		idx.sort(function (a, b) { return key[b] - key[a]; });
+		return idx;
+	}
+	var bo = order(brain, function (o) { return o.p[2]; });
+	var no = order(net, function (o) { return o.a[2] + (o.b[2] - o.a[2]) * o.t; });
+
+	var STRIDE = 27, data = new Float32Array(N * STRIDE);
+	for (var r = 0; r < N; r++) {
+		var B = brain[bo[r]], T = net[no[r]], q = r * STRIDE;
+		data[q] = B.p[0]; data[q + 1] = B.p[1]; data[q + 2] = B.p[2];
+		data[q + 3] = B.n[0]; data[q + 4] = B.n[1]; data[q + 5] = B.n[2];
+		data[q + 6] = T.a[0]; data[q + 7] = T.a[1]; data[q + 8] = T.a[2];
+		data[q + 9] = T.b[0]; data[q + 10] = T.b[1]; data[q + 11] = T.b[2];
+		data[q + 12] = T.t;
+		data[q + 13] = Math.min(0.999, B.shade) + 2 * B.edge;
+		data[q + 14] = rand() * 0.999 + 2 * B.dim;
+		data[q + 15] = T.kind + 2 * B.label;
+		data[q + 16] = Math.min(1, Math.max(0, 0.84 * r / N + 0.16 * rand()));
+		data[q + 17] = T.u;
+		data[q + 18] = T.g;
+		data[q + 19] = B.resp[0]; data[q + 20] = B.resp[1]; data[q + 21] = B.resp[2]; data[q + 22] = B.resp[3];
+		data[q + 23] = T.s[0]; data[q + 24] = T.s[1]; data[q + 25] = T.s[2]; data[q + 26] = T.o;
+	}
+
+	/* ---------- shaders ---------- */
+
+	var VS = [
+		'attribute vec3 a_brain, a_nrm, a_na, a_nb, a_q;',
+		'attribute vec4 a_p, a_rb, a_wn;',
+		'uniform mat3 u_rot;',
+		'uniform float u_morph, u_time, u_wave, u_aspect, u_px, u_zoom, u_mouseOn, u_hover, u_pass, u_still;',
+		'uniform vec2 u_center, u_mouse;',
+		'uniform vec3 u_mod, u_sig;',
+		'uniform vec2 u_out;',
+		'varying vec4 v_col;',
+		'varying float v_occ;',
+		'const vec3 NAVY = vec3(0.07, 0.12, 0.26);',
+		'const vec3 MIST = vec3(0.38, 0.46, 0.63);',
+		'const vec3 BLUE = vec3(0.12, 0.36, 0.77);',
+		'const vec3 INK = vec3(0.02, 0.04, 0.10);',
+		'const vec3 ACT = vec3(0.85, 0.16, 0.30);',
+		'const vec3 DEC = vec3(0.10, 0.45, 0.94);',
+		'float wave(float u) {',
+		'  float ph = fract(u_wave - u * 0.5);',
+		'  return mix(exp(-4.0 * ph) * (1.0 - exp(-70.0 * ph)), 0.8, u_still);',
+		'}',
+		'float resp(float v) {',
+		'  return step(0.0, v) * floor(v) / 3.0 * wave(fract(v));',
+		'}',
+		'void main() {',
+		'  float t0 = a_p.x;',
+		'  float edge = floor(a_p.y * 0.5), shade = a_p.y - 2.0 * edge;',
+		'  float dim = floor(a_p.z * 0.5), rnd = a_p.z - 2.0 * dim;',
+		'  float label = floor(a_p.w * 0.5), kind = a_p.w - 2.0 * label;',
+		'  float node = 1.0 - kind;',
+		'  float core = node * t0;',
+		'  float k = clamp((u_morph - a_q.x * 0.6) / 0.4, 0.0, 1.0);',
+		'  float e = k * k * (3.0 - 2.0 * k);',
+		'  float fly = sin(3.14159 * e);',
+		'  vec3 b = a_brain + a_nrm * 0.004 * sin(u_time * 1.3 + rnd * 6.2832);',
+		'  vec3 n = mix(a_na, a_nb, t0);',
+		'  vec3 swirl = vec3(sin(rnd * 91.7), cos(rnd * 57.3), sin(rnd * 33.1 + 1.7)) * 0.17;',
+		'  vec3 pos = u_rot * (mix(b, n, e) + swirl * fly);',
+		'  float w = 5.4 - pos.z;',
+		'  vec2 ndc = pos.xy * 3.4 * u_zoom / w;',
+		'  ndc.x /= u_aspect;',
+		'  ndc += u_center;',
+		'  vec2 dm = (ndc - u_mouse) * vec2(u_aspect, 1.0);',
+		'  float push = u_mouseOn * e * exp(-dot(dm, dm) / 0.010);',
+		'  ndc += normalize(dm + 1e-5) / vec2(u_aspect, 1.0) * push * 0.045;',
+		'  vec3 nr = u_rot * a_nrm;',
+		'  float vis = mix(mix(0.30, 1.0, smoothstep(-0.35, 0.25, nr.z)) * mix(1.0, 0.55, dim), 1.0, e);',
+		'  float lit = clamp(dot(nr, vec3(-0.37, 0.74, 0.56)), 0.0, 1.0);',
+		'  float fog = mix(0.50, 1.0, smoothstep(-1.2, 1.2, pos.z));',
+		'  float act = clamp(u_mod.x * resp(a_rb.x) + u_mod.y * resp(a_rb.y) + u_mod.z * resp(a_rb.z), 0.0, 1.0);',
+		'  float hov = (1.0 - step(0.5, abs(label - u_hover))) * (1.0 - dim);',
+		'  vec3 tint = 0.5 + 0.5 * cos(label * 2.4 + vec3(0.0, 2.1, 4.2));',
+		'  vec3 cb = mix(mix(MIST, tint, 0.30), NAVY, max(shade, 0.6 * edge));',
+		'  float lit2 = smoothstep(0.0, 0.45, act);',
+		'  /* the output regions answer in the second half of each wave, whatever the input */',
+		'  float isDec = step(4.5, a_rb.w), ov = a_rb.w - 4.0 * isDec;',
+		'  float lit3 = smoothstep(0.0, 0.45, mix(u_out.x, u_out.y, isDec) * step(0.0, a_rb.w) * floor(ov) / 3.0 * wave(1.04 + 0.44 * fract(ov)));',
+		'  cb = mix(mix(mix(cb, INK, 0.8 * hov), u_sig, lit2), mix(ACT, DEC, isDec), lit3);',
+		'  lit2 = max(lit2, lit3);',
+		'  float ab = mix(mix(0.72, 0.98, max(shade, 0.5 * edge)) * mix(1.0, 0.78, lit), 1.0, max(lit2, 0.7 * hov));',
+		'  float sb = mix(1.9, 2.5, shade) * (1.0 + 0.7 * lit2 + 0.35 * hov);',
+		'  float gn = wave(a_q.y) * mix(0.65, 1.0, a_q.z);',
+		'  float pulse = smoothstep(0.0, 0.45, dot(a_wn.xyz, u_mod) * gn);',
+		'  float head = step(1.5, a_wn.w);',
+		'  float pout = smoothstep(0.0, 0.45, step(0.5, a_wn.w) * mix(u_out.x, u_out.y, head) * gn);',
+		'  vec3 cn = mix(mix(mix(mix(MIST, BLUE, 0.30), NAVY, node), u_sig, pulse), mix(ACT, DEC, head), pout);',
+		'  pulse = max(pulse, pout);',
+		'  float an = mix(mix(0.26, 0.90, node), mix(0.60, 1.0, node), pulse);',
+		'  float sn = mix(1.3, 2.0, node) * (1.0 + 1.0 * pulse * kind) + core * (6.5 + 2.5 * pulse);',
+		'  float alpha = mix(ab * vis, an, e) * fog * (1.0 - 0.35 * fly);',
+		'  v_col = vec4(mix(cb, cn, e), alpha);',
+		'  float depth = clamp((2.0 - pos.z) / 4.0, 0.0, 1.0) * 2.0 - 1.0;',
+		'  v_occ = u_pass;',
+		'  if (u_pass > 0.5) {',
+		'    /* occluder pass: the part of the brain that has not left yet hides what is behind it */',
+		'    gl_PointSize = 10.5 * u_px * u_zoom * 5.4 / w;',
+		'    gl_Position = e > 0.0005 ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(ndc, depth + 0.07, 1.0);',
+		'  } else {',
+		'    gl_PointSize = max(1.0, mix(sb, sn, e) * u_px * u_zoom * 5.4 / w);',
+		'    gl_Position = vec4(ndc, depth, 1.0);',
+		'  }',
+		'}'
+	].join('\n');
+
+	var FS = [
+		'precision mediump float;',
+		'varying vec4 v_col;',
+		'varying float v_occ;',
+		'void main() {',
+		'  float r = length(gl_PointCoord - 0.5) * 2.0;',
+		'  if (v_occ > 0.5 && r > 1.0) discard;',
+		'  float a = smoothstep(1.0, 0.5, r) * v_col.a;',
+		'  gl_FragColor = vec4(mix(vec3(1.0), v_col.rgb, a), 1.0);',
+		'}'
+	].join('\n');
+
+	function compile(type, src) {
+		var s = gl.createShader(type);
+		gl.shaderSource(s, src); gl.compileShader(s);
+		if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+		return s;
+	}
+	var prog = gl.createProgram();
+	gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+	gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+	gl.linkProgram(prog);
+	if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+	gl.useProgram(prog);
+
+	gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+	gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+	[['a_brain', 3, 0], ['a_nrm', 3, 3], ['a_na', 3, 6], ['a_nb', 3, 9], ['a_p', 4, 12], ['a_q', 3, 16], ['a_rb', 4, 19], ['a_wn', 4, 23]].forEach(function (a) {
+		var loc = gl.getAttribLocation(prog, a[0]);
+		if (loc < 0) return;
+		gl.enableVertexAttribArray(loc);
+		gl.vertexAttribPointer(loc, a[1], gl.FLOAT, false, STRIDE * 4, a[2] * 4);
+	});
+	var U = {};
+	['u_rot', 'u_morph', 'u_time', 'u_wave', 'u_aspect', 'u_px', 'u_zoom', 'u_mouseOn', 'u_hover', 'u_pass', 'u_center', 'u_mouse', 'u_mod', 'u_sig', 'u_out', 'u_still'].forEach(function (n) {
+		U[n] = gl.getUniformLocation(prog, n);
+	});
+	gl.enable(gl.DEPTH_TEST);
+	gl.blendFunc(gl.DST_COLOR, gl.ZERO); /* multiply: ink on white, order independent */
+	gl.clearColor(1, 1, 1, 1);
+
+	/* ---------- state ---------- */
+
+	var params = {};
+	location.search.replace(/[?&]([a-z]+)=([^&]*)/g, function (_, k, v) { params[k] = parseFloat(v); });
+	if (!('debug' in params)) params = {}; /* ?debug=1&m=&t=&mod=&out= freezes the scene for screenshots */
+	var frozen = 'm' in params || 't' in params;
+	var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+	var W = 1, H = 1, dpr = 1, zoom = 1, zoomBrain = 1, zoomNet = 1, center = [0.3, 0];
+	function resize() {
+		dpr = Math.min(window.devicePixelRatio || 1, 2);
+		W = canvas.clientWidth; H = canvas.clientHeight;
+		canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+		gl.viewport(0, 0, canvas.width, canvas.height);
+		layout();
+	}
+	/* fit the scene into the room the text leaves: beside it on wide screens, above it on narrow ones */
+	var narrowMQ = window.matchMedia ? window.matchMedia('(max-aspect-ratio: 115/100)') : null;
+	var heroBox = document.querySelector('.hero-in'), heroTitle = document.querySelector('.hero h1');
+	var modsBox = document.querySelector('.mods'), navBox = document.querySelector('.nav');
+	function layout() {
+		if (!W || !H) return;
+		var narrow = narrowMQ ? narrowMQ.matches : W / H <= 1.15;
+		var top = (navBox ? navBox.getBoundingClientRect().bottom : 54) + 8;
+		var x0, x1, y0 = top, y1, cap;
+		if (narrow) {
+			x0 = 8; x1 = W - 8; cap = 0.95;
+			y1 = (heroTitle ? heroTitle.getBoundingClientRect().top : H * 0.55) - 10;
+			root.style.removeProperty('--cx');
+		} else {
+			var right = 0;
+			if (heroBox) Array.prototype.forEach.call(heroBox.children, function (c) { right = Math.max(right, c.getBoundingClientRect().right); });
+			x0 = (right || W * 0.45) + 24;
+			var col = heroBox ? heroBox.getBoundingClientRect().right : (W + 980) / 2;
+			x1 = Math.min(W - 12, col + Math.max(96, 0.12 * W));
+			cap = 1.12;
+			var mw = modsBox ? modsBox.getBoundingClientRect() : null;
+			y1 = (mw && mw.height ? mw.top : H * 0.86) - 8;
+			var ui = (x0 + x1) / 2;
+			if (mw && mw.width) ui = Math.max(mw.width / 2 + 12, Math.min(ui, W - 12 - mw.width / 2));
+			root.style.setProperty('--cx', Math.round(ui) + 'px');
+		}
+		var hw = Math.max(40, (x1 - x0) / 2), hh = Math.max(40, (y1 - y0) / 2);
+		/* half extents at zoom 1, in units of H: the brain is about 0.31 by 0.25, the network 0.40 by 0.22 */
+		zoomBrain = Math.min(cap, hw / (0.31 * H), hh / (0.25 * H));
+		zoomNet = Math.min(cap, hw / (0.40 * H), hh / (0.22 * H));
+		zoom = zoomBrain;
+		var cy = (y0 + y1) / 2;
+		if (!narrow && heroBox && heroBox.children.length) {
+			/* level with the text when there is room */
+			var need = 0.25 * H * zoomBrain, mid = (heroBox.children[0].getBoundingClientRect().top + heroBox.children[heroBox.children.length - 1].getBoundingClientRect().bottom) / 2;
+			cy = Math.max(y0 + need, Math.min(mid, y1 - need));
+		}
+		center = [(x0 + x1) / W - 1, 1 - 2 * cy / H];
+	}
+	window.addEventListener('resize', resize);
+	resize();
+	if (window.MutationObserver) new MutationObserver(layout).observe(root, { attributes: true, attributeFilter: ['data-lang'] });
+	if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+	window.addEventListener('load', layout);
+
+	var YAW0 = -1.32, PITCH0 = 0.14;
+	var yaw = 'yaw' in params ? params.yaw : 0, pitch = 'pitch' in params ? params.pitch : 0;
+	var vy = 0, vp = 0, dragging = false, lx = 0, ly = 0;
+	var mouse = [9, 9], mousePx = [-999, -999], mouseOn = 0, mouseTarget = 0, moved = false;
+
+	var dragId = -1;
+	canvas.addEventListener('pointerdown', function (e) {
+		if (e.button || dragging) return; /* primary button, one finger */
+		dragging = true; dragId = e.pointerId; lx = e.clientX; ly = e.clientY; vy = vp = 0;
+		try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+		canvas.classList.add('grab');
+	});
+	function end(e) {
+		if (e && e.pointerId !== dragId) return;
+		dragging = false; dragId = -1; canvas.classList.remove('grab');
+	}
+	canvas.addEventListener('pointerup', end);
+	canvas.addEventListener('pointercancel', end);
+	canvas.addEventListener('lostpointercapture', end);
+	window.addEventListener('blur', function () { end(); });
+	window.addEventListener('pointermove', function (e) {
+		mouse = [e.clientX / W * 2 - 1, 1 - e.clientY / H * 2];
+		mousePx = [e.clientX, e.clientY];
+		mouseTarget = e.pointerType === 'touch' || e.target !== canvas ? 0 : 1;
+		moved = true;
+		if (!dragging || e.pointerId !== dragId) return;
+		var dx = e.clientX - lx, dy = e.clientY - ly;
+		lx = e.clientX; ly = e.clientY;
+		vy = dx * 0.006; vp = dy * 0.005;
+		yaw += vy; pitch = Math.max(-1.1, Math.min(1.1, pitch + vp));
+	});
+	document.documentElement.addEventListener('pointerleave', function () { mouseTarget = 0; mousePx = [-999, -999]; moved = true; });
+
+	/* morph: automatic cycle until the reader takes the slider */
+	var HOLD_A = 6.6, MOVE = 3.4, HOLD_B = 6.6, CYCLE = HOLD_A + MOVE + HOLD_B + MOVE;
+	var morph = 'm' in params ? params.m : 0, manualUntil = 0, clock = 0, shown = -1;
+	function auto(t) {
+		var c = t % CYCLE, x;
+		if (c < HOLD_A) x = 0;
+		else if (c < HOLD_A + MOVE) x = (c - HOLD_A) / MOVE;
+		else if (c < HOLD_A + MOVE + HOLD_B) x = 1;
+		else x = 1 - (c - HOLD_A - MOVE - HOLD_B) / MOVE;
+		return x * x * (3 - 2 * x);
+	}
+	var goal = -1; /* where a click on "Brain" or "Neural network" is heading */
+	if (slider) {
+		slider.addEventListener('input', function () {
+			morph = slider.value / 1000;
+			goal = -1;
+			manualUntil = performance.now() + 9000;
+		});
+	}
+	[['.dial .a', 0], ['.dial .b', 1]].forEach(function (d) {
+		var el = document.querySelector(d[0]);
+		if (el) el.addEventListener('click', function () { goal = d[1]; manualUntil = performance.now() + 9000; });
+	});
+
+	/* modality: cycles on its own until the reader picks one */
+	var RATE = 0.30, picked = 'mod' in params ? params.mod : -1, current = -1, mod = [0, 0, 0];
+	var buttons = document.querySelectorAll('[data-mod-pick]');
+	Array.prototype.forEach.call(buttons, function (b) {
+		b.addEventListener('click', function () { picked = +b.getAttribute('data-mod-pick'); });
+	});
+	function setModality(m) {
+		if (m === current) return;
+		current = m;
+		root.setAttribute('data-mod', m);
+		Array.prototype.forEach.call(buttons, function (b) { b.setAttribute('aria-pressed', +b.getAttribute('data-mod-pick') === m ? 'true' : 'false'); });
+	}
+	/* output: alternates on its own until the reader picks one */
+	var pickedOut = 'out' in params ? params.out : -1, currentOut = -1, outw = [0, 0];
+	var outButtons = document.querySelectorAll('[data-out-pick]');
+	Array.prototype.forEach.call(outButtons, function (b) {
+		b.addEventListener('click', function () { pickedOut = +b.getAttribute('data-out-pick'); });
+	});
+	function setOutput(o) {
+		if (o === currentOut) return;
+		currentOut = o;
+		root.setAttribute('data-out', o);
+		Array.prototype.forEach.call(outButtons, function (b) { b.setAttribute('aria-pressed', +b.getAttribute('data-out-pick') === o ? 'true' : 'false'); });
+	}
+
+	/* hover: which atlas region is under the pointer */
+	var hover = -1;
+	function pick(rot) {
+		var best = -1, bz = -9, aspect = W / H;
+		for (var i = 0; i < N; i++) {
+			var b = brain[i];
+			if (rot[2] * b.n[0] + rot[5] * b.n[1] + rot[8] * b.n[2] < 0.12) continue;
+			var p = b.p;
+			var z = rot[2] * p[0] + rot[5] * p[1] + rot[8] * p[2], w = 5.4 - z;
+			var x = ((rot[0] * p[0] + rot[3] * p[1] + rot[6] * p[2]) * 3.4 * zoom / w / aspect + center[0] + 1) * 0.5 * W - mousePx[0];
+			if (x > 9 || x < -9) continue;
+			var y = (1 - (rot[1] * p[0] + rot[4] * p[1] + rot[7] * p[2]) * 3.4 * zoom / w - center[1]) * 0.5 * H - mousePx[1];
+			if (x * x + y * y < 81 && z > bz) { bz = z; best = i; }
+		}
+		return best >= 0 && brain[best].dim ? -1 : best; /* medial wall and insula hide what is behind them */
+	}
+	function showTip(i) {
+		if (!tip) return;
+		var name = i < 0 ? null : REGIONS[brain[i].label];
+		if (!name || !name[0]) { tip.hidden = true; return; }
+		var b = brain[i], zh = root.getAttribute('data-lang') === 'zh';
+		var isLeft = b.p[0] > 0;
+		if (zh) tip.textContent = (isLeft ? '左侧' : '右侧') + name[1];
+		else tip.textContent = (isLeft ? 'Left ' : 'Right ') + name[0].charAt(0).toLowerCase() + name[0].slice(1);
+		tip.style.transform = 'translate(' + Math.round(mousePx[0] + 14) + 'px,' + Math.round(mousePx[1] + 16) + 'px)';
+		tip.hidden = false;
+	}
+
+	var last = performance.now(), time = 't' in params ? params.t : 0;
+	function frame(now) {
+		var dt = Math.min(0.05, (now - last) / 1000);
+		last = now;
+		if (!frozen && !reduce) time += dt;
+
+		if (!frozen && !reduce) {
+			if (now > manualUntil) {
+				if (manualUntil) { /* resume the cycle from the nearest point */
+					clock = morph < 0.5 ? 0 : HOLD_A + MOVE;
+					manualUntil = 0;
+				}
+				clock += dt;
+				/* eased, so the cycle picks the slider up where the reader left it */
+				morph += (auto(clock) - morph) * Math.min(1, dt * 5);
+				goal = -1;
+			}
+		}
+		if (goal >= 0) morph += (goal - morph) * Math.min(1, dt * 4);
+		if (slider && (now > manualUntil || goal >= 0)) {
+			var v = Math.round(morph * 1000);
+			if (v !== shown) { slider.value = v; shown = v; }
+		}
+		root.setAttribute('data-scene', morph < 0.5 ? 'brain' : 'net');
+
+		var wave = time * RATE;
+		setModality(picked >= 0 ? picked : Math.floor(wave / 2) % 3);
+		/* switch outputs half a wave late, just before the signal reaches them */
+		setOutput(pickedOut >= 0 ? pickedOut : Math.floor(wave + 0.5) % 2);
+		for (var o = 0; o < 2; o++) outw[o] += ((o === currentOut ? 1 : 0) - outw[o]) * (frozen ? 1 : 0.10);
+		for (var m = 0; m < 3; m++) mod[m] += ((m === current ? 1 : 0) - mod[m]) * (frozen ? 1 : 0.10);
+
+		if (!dragging) {
+			yaw += vy; pitch = Math.max(-1.1, Math.min(1.1, pitch + vp));
+			vy *= 0.94; vp *= 0.94;
+		}
+		mouseOn += (mouseTarget - mouseOn) * 0.08;
+
+		var turn = morph * morph * (3 - 2 * morph);
+		zoom = zoomBrain + (zoomNet - zoomBrain) * turn;
+		var a = YAW0 + 0.10 * turn + yaw + (reduce ? 0 : (0.24 - 0.08 * turn) * Math.sin(time * 0.17)), b = PITCH0 + pitch + (reduce ? 0 : 0.05 * Math.sin(time * 0.23));
+		var ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+		/* R = Rx(b) * Ry(a), column-major */
+		var rot = [ca, sb * sa, -cb * sa, 0, cb, sb, sa, -sb * ca, cb * ca];
+
+		if (moved || hover >= 0) {
+			moved = false;
+			var hit = (morph < 0.08 && !dragging && mouseTarget) ? pick(rot) : -1;
+			hover = hit < 0 ? -1 : brain[hit].label;
+			showTip(hit);
+		}
+
+		gl.depthMask(true);
+		gl.colorMask(true, true, true, true);
+		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+		gl.uniformMatrix3fv(U.u_rot, false, rot);
+		gl.uniform1f(U.u_morph, morph);
+		gl.uniform1f(U.u_time, time);
+		gl.uniform1f(U.u_wave, wave);
+		gl.uniform1f(U.u_still, reduce ? 1 : 0);
+		gl.uniform1f(U.u_aspect, W / H);
+		gl.uniform1f(U.u_px, dpr * Math.max(0.8, Math.min(1.25, H / 820)));
+		gl.uniform1f(U.u_zoom, zoom);
+		gl.uniform1f(U.u_mouseOn, mouseOn);
+		gl.uniform1f(U.u_hover, hover < 0 ? -9 : hover);
+		gl.uniform2f(U.u_center, center[0], center[1]);
+		gl.uniform2f(U.u_mouse, mouse[0], mouse[1]);
+		gl.uniform3f(U.u_mod, mod[0], mod[1], mod[2]);
+		gl.uniform2f(U.u_out, outw[0], outw[1]);
+		gl.uniform3f(U.u_sig,
+			mod[0] * COLORS[0][0] + mod[1] * COLORS[1][0] + mod[2] * COLORS[2][0],
+			mod[0] * COLORS[0][1] + mod[1] * COLORS[1][1] + mod[2] * COLORS[2][1],
+			mod[0] * COLORS[0][2] + mod[1] * COLORS[1][2] + mod[2] * COLORS[2][2]);
+		if (morph < 0.999) {
+			gl.uniform1f(U.u_pass, 1);
+			gl.disable(gl.BLEND);
+			gl.colorMask(false, false, false, false);
+			gl.depthFunc(gl.LESS);
+			gl.drawArrays(gl.POINTS, 0, N);
+			gl.colorMask(true, true, true, true);
+		}
+		gl.uniform1f(U.u_pass, 0);
+		gl.enable(gl.BLEND);
+		gl.depthMask(false);
+		gl.depthFunc(gl.LEQUAL);
+		gl.drawArrays(gl.POINTS, 0, N);
+		requestAnimationFrame(frame);
+	}
+	requestAnimationFrame(frame);
+	root.classList.add('gl-ready');
+
+	/* a lost context (common on phones after the tab was in the background) is rebuilt by reloading */
+	canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); root.classList.remove('gl-ready'); });
+	canvas.addEventListener('webglcontextrestored', function () { location.reload(); });
+
+	} /* start */
+})();

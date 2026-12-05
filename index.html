@@ -12,294 +12,81 @@
 	<meta property="og:description" content="Ph.D. student at Tsinghua University. Generative models, AI for neuroscience, NeuroAI, recursive self-improvement.">
 	<meta property="og:url" content="https://dongyangli.site/">
 	<link rel="icon" href="./myassets/favicon2.png" type="image/png">
+	<link rel="preload" href="./assets/brain.bin" as="fetch" crossorigin="anonymous">
 	<link rel="stylesheet" href="./assets/site.css">
+	<link rel="stylesheet" href="./assets/home.css">
 	<script>
 		(function () {
+			/* links to sections of the old single page keep working */
+			if (/^#(research|news|publications|experience|awards|talks|service)$/.test(location.hash)) { location.replace('./about.html' + location.hash); return; }
 			var lang = 'en';
 			try { if (localStorage.getItem('lang') === 'zh') lang = 'zh'; } catch (e) {}
-			if (location.hash === '#zh') lang = 'zh';
-			if (location.hash === '#en') lang = 'en';
+			if (location.hash === '#zh' || location.hash === '#en') {
+				lang = location.hash.slice(1);
+				try { localStorage.setItem('lang', lang); } catch (e) {}
+			}
 			document.documentElement.setAttribute('data-lang', lang);
 			document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh-Hans' : 'en');
 		})();
 	</script>
 </head>
+<body class="home">
 
-<body>
+<canvas id="scene" aria-hidden="true"></canvas>
 
 <header class="nav">
 	<div class="nav-in">
-		<a class="me" href="#top">Dongyang Li</a>
+		<a class="me" href="./">Dongyang Li</a>
 		<nav class="nav-links">
-			<a href="#news"><span class="en">News</span><span class="zh">动态</span></a>
-			<a href="#publications"><span class="en">Publications</span><span class="zh">论文</span></a>
-			<a href="#experience"><span class="en">Experience</span><span class="zh">实习</span></a>
+			<a href="./about.html"><span class="en">About</span><span class="zh">关于</span></a>
+			<a href="./about.html#news"><span class="en">News</span><span class="zh">动态</span></a>
+			<a href="./about.html#publications"><span class="en">Publications</span><span class="zh">论文</span></a>
+			<a href="./about.html#experience"><span class="en">Experience</span><span class="zh">实习</span></a>
 			<button class="lang" type="button" id="lang"><span class="en">中文</span><span class="zh">English</span></button>
 		</nav>
 	</div>
 </header>
 
-<div class="wrap" id="top">
-
-	<h1><b>Dongyang</b> Li<span>李东洋</span></h1>
-
-	<div class="intro">
-		<div class="side">
-			<img class="photo" src="./assets/img/portrait.jpg" width="628" height="901" alt="Dongyang Li">
-			<p class="links">
-				<a href="mailto:ldy200016@gmail.com"><span class="en">Email</span><span class="zh">邮箱</span></a>
-				<a href="https://scholar.google.com/citations?user=4VTOeU4AAAAJ">Google Scholar</a>
-				<a href="https://github.com/dongyangli-del">GitHub</a>
-				<a href="https://huggingface.co/LidongYang">Hugging Face</a>
-				<a href="https://x.com/Dyang_li">X</a>
-				<a href="https://www.linkedin.com/in/dongyang-li-43a4b5320/">LinkedIn</a>
-				<a href="./files/Dongyang_Li_CV.pdf">CV</a>
-			</p>
-		</div>
-
-		<p class="en">
-			I am a first-year Ph.D. student at <a href="https://www.tsinghua.edu.cn/en/">Tsinghua University</a>, advised by <a href="https://life.tsinghua.edu.cn/lifeen/info/1035/1581.htm">Prof. Xiaoxuan Jia</a> and <a href="https://lywang3081.github.io/">Prof. Liyuan Wang</a>. Before that, I received my M.S. in Electronic Science and Technology from <a href="https://www.sustech.edu.cn/en/">Southern University of Science and Technology</a> in 2026, advised by <a href="https://www.sustech.edu.cn/zh/faculties/liuquanying.html">Prof. Quanying Liu</a> in <a href="https://faculty.sustech.edu.cn/?tagid=liuqy&amp;iscss=1&amp;snapid=1&amp;orderby=date&amp;go=1">NCClab</a>. Feel free to <a href="mailto:ldy200016@gmail.com">email me</a> to discuss research or collaborate.
+<main class="hero">
+	<div class="hero-in">
+		<h1><b>Dongyang</b> Li<span>李东洋</span></h1>
+		<p class="role">
+			<span class="en">First-year Ph.D. student, Tsinghua University</span>
+			<span class="zh">清华大学 一年级博士生</span>
 		</p>
-		<p class="zh">
-			我是<a href="https://www.tsinghua.edu.cn/">清华大学</a>一年级博士生，导师是<a href="https://life.tsinghua.edu.cn/lifeen/info/1035/1581.htm">贾晓轩</a>教授和<a href="https://lywang3081.github.io/">王立元</a>教授。此前，我于 2026 年在<a href="https://www.sustech.edu.cn/">南方科技大学</a>获得电子科学与技术硕士学位，在 <a href="https://faculty.sustech.edu.cn/?tagid=liuqy&amp;iscss=1&amp;snapid=1&amp;orderby=date&amp;go=1">NCClab</a> 师从<a href="https://www.sustech.edu.cn/zh/faculties/liuquanying.html">刘泉影</a>教授。欢迎<a href="mailto:ldy200016@gmail.com">邮件</a>交流。
+		<p class="tag">
+			<span class="en">I study intelligence from both ends: the brain, and AI that is starting to improve itself.</span>
+			<span class="zh">我从两端研究智能：大脑，以及正开始自我改进的 AI。</span>
 		</p>
-
-		<p class="en" id="research">
-			I work on generative models, AI for neuroscience, NeuroAI, and recursive self-improvement (RSI). The brain remains our only working example of general intelligence, while AI is starting to improve itself. I <span class="key">study intelligence from both ends</span> and believe they will meet: the brain's principles will shape the next generation of AI, and that AI will help us read and extend the brain. I hope this evolution stays <span class="key">diverse, continual, and safe</span>.
+		<p class="cta">
+			<a class="btn solid" href="./about.html"><span class="en">About me</span><span class="zh">关于我</span></a>
+			<a class="btn" href="./about.html#publications"><span class="en">Publications</span><span class="zh">论文</span></a>
 		</p>
-		<p class="zh">
-			我的研究方向是生成模型、AI for Neuroscience、NeuroAI 和递归自我改进（RSI）。大脑仍是我们唯一已知的通用智能范例，而 AI 正开始自我改进。我<span class="key">从这两端同时研究智能</span>，并相信它们终将交汇：大脑的原理会塑造下一代 AI，下一代 AI 也会帮助我们读懂并延展大脑。我希望这场演化是<span class="key">多样、持续、安全</span>的。
-		</p>
-
-		<ul class="points">
-			<li>
-				<span class="en"><b>Brain-inspired AGI.</b> Current models scale with data and compute, yet they still do not learn like brains: continually, from little data, with structure we can interpret. I look to the brain for the concepts, architectures, and learning rules that are missing, and use neural data to test them.</span>
-				<span class="zh"><b>脑启发的下一代 AGI。</b>当前模型靠数据和算力扩展，却仍不像大脑那样学习：持续地学、从少量样本学、结构可解释。我从大脑中寻找模型所缺的概念、结构和学习规则，并用神经数据来检验。</span>
-			</li>
-			<li>
-				<span class="en"><b>Evolution of intelligence.</b> A model frozen after training cannot improve itself. The question is what lets intelligence keep growing: memory, continual learning, and self-evolution, the path toward AI scientists and AI engineers.</span>
-				<span class="zh"><b>智能主线。</b>训练完就冻结的模型无法自我提升。问题在于什么能让智能持续生长：记忆、持续学习和自进化，这是从今天的模型走向 AI 科学家与 AI 工程师的必经之路。</span>
-			</li>
-			<li>
-				<span class="en"><b>Human-machine symbiosis.</b> As AI advances faster than we do, the channel between brain and machine becomes the bottleneck. I work on AI for brain-computer interfaces and digital twins, so that carbon-based and silicon-based intelligence grow together.</span>
-				<span class="zh"><b>人机共生。</b>当 AI 的进步快于人类，脑与机器之间狭窄的通道就成了瓶颈。我做面向脑机接口和数字孪生的 AI，让碳基智能与硅基智能共同生长。</span>
-			</li>
-		</ul>
 	</div>
+</main>
 
-	<h2 id="news"><span class="en">News</span><span class="zh">动态</span></h2>
-
-	<ul class="rows">
-		<li>
-			<span class="d">2026.11</span>
-			<span>
-				<span class="en">New preprint BHA on brain visual decoding.</span>
-				<span class="zh">新预印本 BHA，关于脑视觉解码。</span>
-				<a href="https://arxiv.org/abs/2611.36444">arXiv</a> / <a href="https://ncclab-sustech.github.io/BHA-project-page/"><span class="en">project page</span><span class="zh">项目主页</span></a> / <a href="https://huggingface.co/spaces/LidongYang/BHA">demo</a>
-			</span>
-		</li>
-		<li>
-			<span class="d">2026.05</span>
-			<span>
-				<span class="en">Joined <a href="https://omni-intel.cn/">Omni-Intelligence</a> as a research intern, working on large-scale brain foundation decoding models.</span>
-				<span class="zh">加入 <a href="https://omni-intel.cn/">Omni-Intelligence</a> 实习，做大规模脑解码基础模型。</span>
-			</span>
-		</li>
-		<li>
-			<span class="d">2026.01</span>
-			<span>
-				<span class="en">MindPilot is accepted to ICLR 2026.</span>
-				<span class="zh">MindPilot 被 ICLR 2026 接收。</span>
-				<a href="https://arxiv.org/abs/2602.10552"><span class="en">paper</span><span class="zh">论文</span></a> / <a href="https://github.com/ncclab-sustech/MindPilot"><span class="en">code</span><span class="zh">代码</span></a>
-			</span>
-		</li>
-		<li>
-			<span class="d">2025.12</span>
-			<span>
-				<span class="en">ChineseEEG-2 is accepted to Scientific Data.</span>
-				<span class="zh">ChineseEEG-2 被 Scientific Data 接收。</span>
-				<a href="https://arxiv.org/abs/2508.04240"><span class="en">paper</span><span class="zh">论文</span></a> / <a href="https://github.com/ncclab-sustech/ChineseEEG-2"><span class="en">code</span><span class="zh">代码</span></a>
-			</span>
-		</li>
-		<li>
-			<span class="d">2025.12</span>
-			<span>
-				<span class="en"><span class="hot">1st place</span> in Speech Detection (Standard Track) at the <a href="https://neural-processing-lab.github.io/2025-libribrain-competition/">NeurIPS 2025 LibriBrain Competition</a>.</span>
-				<span class="zh">获 <a href="https://neural-processing-lab.github.io/2025-libribrain-competition/">NeurIPS 2025 LibriBrain 竞赛</a> Speech Detection（Standard Track）<span class="hot">第一名</span>。</span>
-				<a href="https://github.com/OpenTSLab/MEG-to-Speech-Detection-for-the-LibriBrain-Competition-NeurIPS-2025"><span class="en">code</span><span class="zh">代码</span></a>
-			</span>
-		</li>
-	</ul>
-	<details>
-		<summary><span class="en">Show earlier</span><span class="zh">更早的动态</span></summary>
-		<ul class="rows">
-			<li>
-				<span class="d">2025.10</span>
-				<span>
-					<span class="en">Joined <a href="https://www.agibot.com/">AGIBot</a> as a research intern, working on humanoid robot motion generation.</span>
-					<span class="zh">加入<a href="https://www.agibot.com/">智元机器人（AGIBot）</a>实习，做人形机器人动作生成。</span>
-				</span>
-			</li>
-			<li>
-				<span class="d">2025.07</span>
-				<span>
-					<span class="en">BrainFLORA is accepted to ACM MM 2025 (<span class="hot">Oral</span>).</span>
-					<span class="zh">BrainFLORA 被 ACM MM 2025 接收（<span class="hot">Oral</span>）。</span>
-					<a href="https://arxiv.org/abs/2507.09747"><span class="en">paper</span><span class="zh">论文</span></a> / <a href="https://github.com/ncclab-sustech/BrainFLORA"><span class="en">code</span><span class="zh">代码</span></a>
-				</span>
-			</li>
-			<li>
-				<span class="d">2025.05</span>
-				<span>
-					<span class="en">Joined <a href="https://www.shlab.org.cn/">Shanghai AI Laboratory</a> as a research intern, working on speech decoding.</span>
-					<span class="zh">加入<a href="https://www.shlab.org.cn/">上海人工智能实验室</a>实习，做语音解码。</span>
-				</span>
-			</li>
-			<li>
-				<span class="d">2024.12</span>
-				<span>
-					<span class="en">Invited talk at the NeurIPS Workshop in the Department of Statistics and Data Science, SUSTech.</span>
-					<span class="zh">在南方科技大学统计与数据科学系 NeurIPS Workshop 作邀请报告。</span>
-					<a href="./files/DongyangLi-20241201.pdf"><span class="en">slides</span><span class="zh">幻灯片</span></a>
-				</span>
-			</li>
-			<li>
-				<span class="d">2024.09</span>
-				<span>
-					<span class="en">One paper is accepted to NeurIPS 2024.</span>
-					<span class="zh">一篇论文被 NeurIPS 2024 接收。</span>
-					<a href="https://arxiv.org/abs/2403.07721"><span class="en">paper</span><span class="zh">论文</span></a> / <a href="https://github.com/dongyangli-del/EEG_Image_decode"><span class="en">code</span><span class="zh">代码</span></a>
-				</span>
-			</li>
-			<li>
-				<span class="d">2024.08</span>
-				<span>
-					<span class="en">Oral presentation at the HBAI workshop, IJCAI 2024.</span>
-					<span class="zh">在 IJCAI 2024 HBAI Workshop 作口头报告。</span>
-					<a href="./files/HBAI_2024_DongyangLi.pdf"><span class="en">slides</span><span class="zh">幻灯片</span></a>
-				</span>
-			</li>
-			<li>
-				<span class="d">2024.06</span>
-				<span>
-					<span class="en">One paper is accepted to the <a href="https://hbai2024.github.io/">Workshop of Human Brain and Artificial Intelligence (HBAI)</a> at IJCAI 2024.</span>
-					<span class="zh">一篇论文被 IJCAI 2024 <a href="https://hbai2024.github.io/">HBAI Workshop</a> 接收。</span>
-				</span>
-			</li>
-		</ul>
-	</details>
-
-	<h2 id="publications"><span class="en">Selected Publications</span><span class="zh">代表论文</span><small><span class="en">* equal contribution, † corresponding author</span><span class="zh">* 共同第一作者，† 通讯作者</span></small></h2>
-
-	<div class="pub">
-		<a class="thumb" href="https://ncclab-sustech.github.io/BHA-project-page/"><img src="./assets/img/pub-bha.webp" width="1100" height="549" alt="BHA framework"></a>
-		<div>
-			<p class="t"><a href="https://arxiv.org/abs/2611.36444">Beyond Hierarchical Alignment: Distilling Teacher Diversity for Brain Visual Decoding</a></p>
-			<p class="a"><b>Dongyang&nbsp;Li</b>, Peng&nbsp;Jiang, Jiayu&nbsp;Zuo, Chen&nbsp;Wei, Mei&nbsp;Wang, Liyuan&nbsp;Wang†, Xiaoxuan&nbsp;Jia†, Quanying&nbsp;Liu†</p>
-			<p class="v"><i>arXiv</i>, 2026</p>
-			<p class="l"><a href="https://arxiv.org/abs/2611.36444">arXiv</a><span class="sep">/</span><a href="https://ncclab-sustech.github.io/BHA-project-page/"><span class="en">Project page</span><span class="zh">项目主页</span></a><span class="sep">/</span><a href="https://huggingface.co/spaces/LidongYang/BHA">Demo</a><span class="sep">/</span><span class="soon"><span class="en">Code and models coming soon</span><span class="zh">代码和模型即将发布</span></span></p>
-		</div>
-	</div>
-
-	<div class="pub">
-		<a class="thumb" href="https://arxiv.org/abs/2602.10552"><img src="./assets/img/pub-mindpilot.webp" width="880" height="684" alt="MindPilot"></a>
-		<div>
-			<p class="t"><a href="https://arxiv.org/abs/2602.10552">MindPilot: Closed-loop Visual Stimulation Optimization for Brain Modulation with EEG-guided Diffusion</a></p>
-			<p class="a"><b>Dongyang&nbsp;Li</b>*, Kunpeng&nbsp;Xie*, Mingyang&nbsp;Wu, Yiwei&nbsp;Kong, Jiahua&nbsp;Tang, Haoyang&nbsp;Qin, Chen&nbsp;Wei†, Quanying&nbsp;Liu†</p>
-			<p class="v"><i>ICLR</i>, 2026</p>
-			<p class="l"><a href="https://arxiv.org/abs/2602.10552">arXiv</a><span class="sep">/</span><a href="https://arxiv.org/pdf/2602.10552">PDF</a><span class="sep">/</span><a href="https://github.com/ncclab-sustech/MindPilot"><span class="en">Code</span><span class="zh">代码</span></a></p>
-		</div>
-	</div>
-
-	<div class="pub">
-		<a class="thumb" href="https://dl.acm.org/doi/abs/10.1145/3746027.3754996"><img src="./assets/img/pub-brainflora.webp" width="880" height="413" alt="BrainFLORA"></a>
-		<div>
-			<p class="t"><a href="https://dl.acm.org/doi/abs/10.1145/3746027.3754996">BrainFLORA: Uncovering Brain Concept Representation via Multimodal Neural Embeddings</a></p>
-			<p class="a"><b>Dongyang&nbsp;Li</b>*, Haoyang&nbsp;Qin*, Mingyang&nbsp;Wu, Chen&nbsp;Wei†, Quanying&nbsp;Liu†</p>
-			<p class="v"><i>ACM MM</i>, 2025 <span class="hot">(Oral)</span></p>
-			<p class="l"><a href="https://dl.acm.org/doi/abs/10.1145/3746027.3754996"><span class="en">Paper</span><span class="zh">论文</span></a><span class="sep">/</span><a href="https://arxiv.org/abs/2507.09747">arXiv</a><span class="sep">/</span><a href="https://github.com/ncclab-sustech/BrainFLORA"><span class="en">Code</span><span class="zh">代码</span></a></p>
-		</div>
-	</div>
-
-	<div class="pub">
-		<a class="thumb" href="https://proceedings.neurips.cc/paper_files/paper/2024/hash/ba5f1233efa77787ff9ec015877dbd1f-Abstract-Conference.html"><img src="./assets/img/pub-eeg.webp" width="880" height="491" alt="EEG visual decoding"></a>
-		<div>
-			<p class="t"><a href="https://proceedings.neurips.cc/paper_files/paper/2024/hash/ba5f1233efa77787ff9ec015877dbd1f-Abstract-Conference.html">Visual Decoding and Reconstruction via EEG Embeddings with Guided Diffusion</a></p>
-			<p class="a"><b>Dongyang&nbsp;Li</b>*, Chen&nbsp;Wei*, Shiying&nbsp;Li, Jiachen&nbsp;Zou, Quanying&nbsp;Liu†</p>
-			<p class="v"><i>NeurIPS</i>, 2024</p>
-			<p class="l"><a href="https://proceedings.neurips.cc/paper_files/paper/2024/hash/ba5f1233efa77787ff9ec015877dbd1f-Abstract-Conference.html"><span class="en">Paper</span><span class="zh">论文</span></a><span class="sep">/</span><a href="https://arxiv.org/abs/2403.07721">arXiv</a><span class="sep">/</span><a href="https://github.com/dongyangli-del/EEG_Image_decode"><span class="en">Code</span><span class="zh">代码</span></a></p>
-		</div>
-	</div>
-
-	<p><span class="en">Full list on</span><span class="zh">完整列表见</span> <a href="https://scholar.google.com/citations?user=4VTOeU4AAAAJ">Google Scholar</a>.</p>
-
-	<h2 id="experience"><span class="en">Experience</span><span class="zh">实习经历</span></h2>
-
-	<ul class="items">
-		<li>
-			<div>
-				<p><b><a href="https://omni-intel.cn/">Omni-Intelligence</a></b> <span class="en">· Research Intern</span><span class="zh">· 研究实习生</span></p>
-				<p class="sub en">Multimodal brain decoding foundation model. Supervisor: <a href="https://hedges0-0.github.io/">Dr. Chen Wei</a></p>
-				<p class="sub zh">多模态脑解码基础模型。导师：<a href="https://hedges0-0.github.io/">魏晨</a>博士</p>
-			</div>
-			<span class="d">2026.05 - <span class="en">present</span><span class="zh">至今</span></span>
-		</li>
-		<li>
-			<div>
-				<p><b><a href="https://www.agibot.com/"><span class="en">AGIBot</span><span class="zh">智元机器人（AGIBot）</span></a></b> <span class="en">· Research Intern</span><span class="zh">· 研究实习生</span></p>
-				<p class="sub en">Multimodal reliable humanoid locomotion generation. Supervisor: <a href="https://shaoli-huang.github.io/">Dr. Shaoli Huang</a></p>
-				<p class="sub zh">多模态、可靠的人形机器人运动生成。导师：<a href="https://shaoli-huang.github.io/">黄少立</a>博士</p>
-			</div>
-			<span class="d">2025.10 - 2026.02</span>
-		</li>
-		<li>
-			<div>
-				<p><b><a href="https://www.shlab.org.cn/"><span class="en">Shanghai AI Laboratory</span><span class="zh">上海人工智能实验室</span></a></b> <span class="en">· Research Intern</span><span class="zh">· 研究实习生</span></p>
-				<p class="sub en">Speech and language decoding from brain signals. Supervisor: <a href="https://mi.eng.cam.ac.uk/~cz277/">Prof. Chao Zhang</a></p>
-				<p class="sub zh">基于脑信号的语音与语言解码。导师：<a href="https://mi.eng.cam.ac.uk/~cz277/">张超</a>教授</p>
-			</div>
-			<span class="d">2025.05 - 2025.10</span>
-		</li>
-	</ul>
-
-	<h2 id="awards"><span class="en">Awards</span><span class="zh">获奖</span></h2>
-
-	<ul class="items">
-		<li>
-			<div>
-				<p><b><span class="hot"><span class="en">1st place</span><span class="zh">第一名</span></span><span class="en">, Speech Detection (Standard Track)</span><span class="zh">，Speech Detection（Standard Track）</span></b></p>
-				<p class="sub"><a href="https://neural-processing-lab.github.io/2025-libribrain-competition/">NeurIPS 2025 PNPL Competition: Decoding Language from MEG Signals</a> / <a href="https://github.com/OpenTSLab/MEG-to-Speech-Detection-for-the-LibriBrain-Competition-NeurIPS-2025"><span class="en">code</span><span class="zh">代码</span></a></p>
-			</div>
-			<span class="d">2025.12</span>
-		</li>
-	</ul>
-
-	<h2 id="talks"><span class="en">Talks</span><span class="zh">报告</span></h2>
-
-	<ul class="items">
-		<li>
-			<div>
-				<p><b>Visual Decoding and Reconstruction via EEG Embeddings with Guided Diffusion</b></p>
-				<p class="sub"><span class="en">Invited talk, NeurIPS 2024 Workshop in the Department of Statistics and Data Science, SUSTech</span><span class="zh">邀请报告，南方科技大学统计与数据科学系 NeurIPS 2024 Workshop</span> / <a href="./files/DongyangLi-20241201.pdf"><span class="en">slides</span><span class="zh">幻灯片</span></a></p>
-			</div>
-			<span class="d">2024.12</span>
-		</li>
-		<li>
-			<div>
-				<p><b>Domain-guided contrastive adversarial network for EEG-based cross-subject workload decoding</b></p>
-				<p class="sub"><span class="en">Oral presentation,</span><span class="zh">口头报告，</span> <a href="https://hbai2024.github.io/">IJCAI 2024 Workshop of Human Brain and Artificial Intelligence (HBAI)</a> / <a href="./files/HBAI_2024_DongyangLi.pdf"><span class="en">slides</span><span class="zh">幻灯片</span></a></p>
-			</div>
-			<span class="d">2024.08</span>
-		</li>
-	</ul>
-
-	<h2 id="service"><span class="en">Academic Service</span><span class="zh">学术服务</span></h2>
-	<p class="en">Conference reviewer for ICLR, ICML (2026 Silver Reviewer), NeurIPS, ACL, KDD, AAAI.</p>
-	<p class="zh">会议审稿人：ICLR、ICML（2026 Silver Reviewer）、NeurIPS、ACL、KDD、AAAI。</p>
-
-	<p class="foot"><span class="en">Last updated: December 2026</span><span class="zh">最近更新：2026 年 12 月</span></p>
-
+<div class="mods" role="group" aria-label="Input and output">
+	<span class="lab"><span class="en">Input</span><span class="zh">输入</span></span>
+	<button type="button" data-mod-pick="0"><i></i><span class="en">Vision</span><span class="zh">视觉</span></button>
+	<button type="button" data-mod-pick="1"><i></i><span class="en">Hearing</span><span class="zh">听觉</span></button>
+	<button type="button" data-mod-pick="2"><i></i><span class="en">Text</span><span class="zh">文本</span></button>
+	<span class="sep" aria-hidden="true"></span>
+	<span class="lab"><span class="en">Output</span><span class="zh">输出</span></span>
+	<button type="button" data-out-pick="0"><i></i><span class="en">Action</span><span class="zh">动作行为</span></button>
+	<button type="button" data-out-pick="1"><i></i><span class="en">Decision</span><span class="zh">决策</span></button>
 </div>
+<div id="region" hidden></div>
+
+<div class="dial">
+	<label for="morph" class="a"><span class="en">Brain</span><span class="zh">大脑</span></label>
+	<input id="morph" type="range" min="0" max="1000" value="0" step="1">
+	<label for="morph" class="b"><span class="en">Neural network</span><span class="zh">神经网络</span></label>
+</div>
+<p class="credit">
+	<span class="en">Cortical surface: fsaverage. Parcellation: Desikan-Killiany atlas. Pathways are schematic.</span>
+	<span class="zh">皮层表面：fsaverage；分区：Desikan-Killiany 图谱；通路为示意。</span>
+</p>
+<p class="hint"><span class="en">Drag to rotate<span class="hov">, hover for region names</span></span><span class="zh">拖动可旋转<span class="hov">，悬停看脑区名</span></span></p>
 
 <script>
 	document.getElementById('lang').addEventListener('click', function () {
@@ -310,5 +97,6 @@
 		try { localStorage.setItem('lang', next); } catch (e) {}
 	});
 </script>
+<script src="./assets/home.js"></script>
 </body>
 </html>

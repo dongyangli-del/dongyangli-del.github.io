@@ -2,7 +2,10 @@
  *
  * Cortex: FreeSurfer fsaverage5 pial surface with sulcal depth (as distributed with nilearn),
  * parcellated with the Desikan-Killiany atlas (Desikan et al., NeuroImage 2006; labels as
- * distributed with abagen). Cerebrum only.
+ * distributed with abagen). Thalamus: nuclei of the AAL3 atlas (Rolls et al., NeuroImage 2020). Basal ganglia
+ * (caudate nucleus, putamen, external and internal pallidum, subthalamic nucleus): CIT168 atlas (Pauli et al.,
+ * Scientific Data 2018). Both are in MNI152 space and are brought into the space of fsaverage the same way.
+ * Cerebrum, thalamus and basal ganglia only.
  * The input pathways (vision, speech, language, touch) and the output pathways (action, decision) are
  * simplified textbook routes, not measured activations.
  */
@@ -33,7 +36,15 @@
 		['Posterior cingulate cortex', '后扣带回'], ['Precentral gyrus', '中央前回'], ['Precuneus', '楔前叶'],
 		['Rostral anterior cingulate cortex', '喙侧前扣带回'], ['Rostral middle frontal gyrus', '额中回喙部'], ['Superior frontal gyrus', '额上回'],
 		['Superior parietal lobule', '顶上小叶'], ['Superior temporal gyrus', '颞上回'], ['Supramarginal gyrus', '缘上回'],
-		['Frontal pole', '额极'], ['Temporal pole', '颞极'], ['Transverse temporal gyrus', '颞横回'], ['Insula', '岛叶']
+		['Frontal pole', '额极'], ['Temporal pole', '颞极'], ['Transverse temporal gyrus', '颞横回'], ['Insula', '岛叶'],
+		/* thalamus, 35 and up */
+		['Lateral geniculate nucleus (thalamus)', '外侧膝状体（丘脑）'], ['Medial geniculate nucleus (thalamus)', '内侧膝状体（丘脑）'],
+		['Ventral posterior nucleus, VPL and VPM (thalamus)', '腹后核 VPL/VPM（丘脑）'], ['Pulvinar (thalamus)', '丘脑枕'],
+		['Ventral lateral nucleus (thalamus)', '腹外侧核（丘脑）'], ['Mediodorsal nucleus (thalamus)', '背内侧核（丘脑）'],
+		['Lateral posterior nucleus (thalamus)', '后外侧核（丘脑）'], ['', ''],
+		/* basal ganglia, 43 and up */
+		['Caudate nucleus', '尾状核'], ['Putamen', '壳核'], ['Globus pallidus, external segment', '苍白球外侧部'],
+		['Globus pallidus, internal segment', '苍白球内侧部'], ['Subthalamic nucleus', '丘脑底核']
 	];
 
 	/* label: [order along the route, strength left, strength right] */
@@ -50,13 +61,86 @@
 		   (its leg area is on the paracentral lobule), then the parietal association areas and the insula */
 		{ src: 21, map: { 21: [0, 1, 1], 16: [.1, .6, .6], 30: [.42, .8, .8], 28: [.5, .8, .8], 34: [.66, .6, .6] } }
 	];
+	/* Both outputs begin where the input pathways converge on the prefrontal cortex: the decision is made there
+	   (dorsolateral prefrontal, orbitofrontal, anterior cingulate), and the basal ganglia then select (see LOOPS). */
 	var OUTPUTS = [
-		/* action, the physical output: premotor cortex, then primary motor cortex on the precentral gyrus
-		   (its leg area is on the paracentral lobule) */
-		{ src: 3, map: { 3: [0, 1, 1], 23: [.5, 1, 1], 16: [.62, .6, .6] } },
-		/* decision, reasoning and control: lateral prefrontal, orbitofrontal, anterior cingulate */
-		{ src: 26, map: { 26: [0, 1, 1], 18: [.3, .8, .8], 11: [.4, .8, .8], 27: [.5, .5, .5], 31: [.6, .8, .8], 13: [.7, .8, .8], 25: [.7, .8, .8], 2: [.75, .8, .8] } }
+		/* action, the physical output: after the selection the thalamus releases the supplementary motor area (on the
+		   superior frontal gyrus) and the premotor cortex, then the primary motor cortex on the precentral gyrus
+		   (its leg area is on the paracentral lobule), which sends the command down the corticospinal tract */
+		{ src: 26, map: { 26: [0, .6, .6], 11: [.03, .6, .6], 13: [.08, .4, .4], 25: [.1, .4, .4], 2: [.12, .4, .4], 27: [.62, .6, .6], 3: [.62, 1, 1], 23: [.76, 1, 1], 16: [.8, .6, .6] } },
+		/* decision, reasoning and control: after the selection the thalamus returns the choice to the frontal lobe,
+		   to the dorsolateral prefrontal cortex above all (see LOOPS) */
+		{ src: 26, map: { 26: [0, 1, 1], 11: [.03, 1, 1], 13: [.08, .8, .8], 25: [.1, .8, .8], 2: [.12, .8, .8], 27: [.84, .8, .8], 18: [.9, .8, .8], 31: [.94, .8, .8] } },
+		/* an action called off: the inferior frontal gyrus stops it through the subthalamic nucleus, and the motor
+		   cortex stays silent. It takes the place of an action now and then. */
+		{ src: 26, map: { 26: [0, .6, .6], 11: [.03, .6, .6], 13: [.08, .4, .4], 25: [.1, .4, .4], 2: [.12, .4, .4], 18: [.16, .8, .8] } }
 	];
+	var HALT = 2;
+	/* Thalamus. Every input reaches the cortex through its relay nucleus; higher-order nuclei join in later.
+	   For each input: [nucleus, when it fires (-1: before the cortex, else in the order of the route above), regions it
+	   projects to, region it is driven from]. Which nucleus serves which cortex is textbook anatomy. */
+	var LGN = 35, MGN = 36, VP = 37, PUL = 38, VL = 39, MD = 40, LP = 41, REST = 42, CAU = 43, PUT = 44, GPE = 45, GPI = 46, STN = 47;
+	var RELAYS = [
+		/* vision: lateral geniculate nucleus to V1; the pulvinar, driven from V1, to the higher visual and parietal areas (attention) */
+		[[LGN, -1, [20]], [PUL, 0.14, [10, 28, 8], 20]],
+		/* speech: medial geniculate nucleus to the auditory cortex; then, as what is heard is understood, the pulvinar,
+		   driven from the superior temporal gyrus, with the temporal association areas, and the ventral lateral and
+		   mediodorsal nuclei with the inferior frontal gyrus */
+		[[MGN, -1, [33, 29]], [PUL, 0.25, [14, 32], 29], [VL, 0.76, [19]], [MD, 0.78, [18]]],
+		/* language, as read: lateral geniculate nucleus to V1; then the pulvinar with the temporal language areas,
+		   the ventral lateral and mediodorsal nuclei with the inferior frontal gyrus */
+		[[LGN, -1, [20]], [PUL, 0.55, [14, 29]], [VL, 0.78, [19]], [MD, 0.78, [18]]],
+		/* touch: ventral posterior nucleus to the primary somatosensory cortex; then the lateral posterior nucleus,
+		   driven from there, to the superior parietal lobule */
+		[[VP, -1, [21]], [LP, 0.3, [28], 21]]
+	];
+	/* Action selection: the loops from the cortex through the basal ganglia and the thalamus back to the cortex.
+	   The internal pallidum holds the thalamus down at rest. Three pathways act on it:
+	   direct        striatum -| internal pallidum -| thalamus: the thalamus is released, the choice goes through;
+	   indirect      striatum -| external pallidum -| subthalamic nucleus -> internal pallidum -| thalamus: a brake;
+	   hyperdirect   cortex -> subthalamic nucleus -> internal pallidum -| thalamus: a fast stop.
+	   (-> excites, -| inhibits.) An inhibitory fibre, and a nucleus that is held down, are drawn as open rings.
+	   The action takes the direct pathway of the motor loop (putamen, ventral lateral nucleus). The decision runs in
+	   the prefrontal loop (caudate nucleus, mediodorsal nucleus): first the indirect pathway brakes, then the direct
+	   pathway lets the choice through; the two start from two populations of cells mixed within the striatum, so
+	   half of the points of a nucleus answer to each. An action called off takes the hyperdirect pathway.
+	   For each output:
+	   events   name: [nucleus, when, 1 active or 0 held down, which half of its points (all if left out)]
+	   cortex   [event, regions wired to its nucleus, when the pulse is at the cortex relative to the event (if left
+	            out, when the region itself lights: a region lights once in a wave, so where the loop closes on a
+	            region that is already lit, only the pulse along the fibres shows it)]
+	   chains   [from event, to event, 1 excitatory or 0 inhibitory] */
+	var LOOPS = [
+		{ events: { put: [PUT, 0.26, 1], gpi: [GPI, 0.38, 0], vl: [VL, 0.50, 1] },
+			cortex: [['put', [26, 11]], ['vl', [27, 3, 23]]],
+			chains: [['put', 'gpi', 0], ['gpi', 'vl', 0]] },
+		{ events: { d2: [CAU, 0.18, 1, 0], gpe: [GPE, 0.26, 0], stn: [STN, 0.34, 1], brake: [GPI, 0.42, 1, 0], held: [MD, 0.50, 0, 0],
+				d1: [CAU, 0.50, 1, 1], gpi: [GPI, 0.58, 0, 1], md: [MD, 0.66, 1, 1] },
+			cortex: [['d2', [26, 11, 13]], ['d1', [26, 11, 13], -0.10], ['md', [27]], ['md', [26], 0.14]],
+			chains: [['d2', 'gpe', 0], ['gpe', 'stn', 0], ['stn', 'brake', 1], ['brake', 'held', 0], ['d1', 'gpi', 0], ['gpi', 'md', 0]] },
+		{ events: { put: [PUT, 0.24, 1], stn: [STN, 0.32, 1], gpi: [GPI, 0.40, 1], vl: [VL, 0.52, 0] },
+			cortex: [['put', [26, 11]], ['stn', [18]]],
+			chains: [['put', 'gpi', 0], ['stn', 'gpi', 1], ['gpi', 'vl', 0]] }
+	];
+	/* Where each input hands over to the prefrontal cortex: its strongest structural links from the regions it ends in.
+	   [from, to, weight left, weight right] */
+	var BRIDGES = [
+		[[7, 26, 8.9, 9.6], [8, 26, 9.4, 0]],
+		[[19, 26, 10.0, 10.2], [18, 11, 9.9, 10.1], [14, 26, 8.9, 9.4]],
+		[[19, 26, 10.0, 10.2], [18, 11, 9.9, 10.1], [14, 26, 8.9, 9.4]],
+		[[34, 11, 10.3, 10.6], [34, 26, 8.7, 8.3]]
+	];
+	/* How strongly the thalamus as a whole, the caudate nucleus and the putamen are wired to those regions, left and
+	   right: the same group-average structural connectome as below (its subcortical part). It sets how many fibres are drawn. */
+	var CAU_W = { 11: [9.6, 9.0], 13: [8.3, 8.8], 26: [10.6, 10.8] }, PUT_W = { 11: [9.5, 9.5], 26: [9.9, 9.9] };
+	/* the pallidum (as a whole) with the caudate nucleus, with the putamen and with the thalamus (as a whole), from the
+	   same connectome. It has no subthalamic nucleus: the fibres to and from it are a fixed few. */
+	var GP_W = { 43: [10.4, 10.5], 44: [10.9, 10.9], 0: [9.1, 9.2] }, STN_W = { 18: [7.5, 7.5] };
+	/* the output takes the second half of each wave: order 0..1 of an output is mapped onto this stretch of the wave */
+	var OUT0 = 0.98, OUTK = 0.90;
+	var THAL_W = { 3: [6.6, 0], 23: [9.6, 9.5], 26: [8.9, 9.4], 27: [10.1, 9.8], 8: [8.3, 8.5], 10: [9.0, 8.7], 14: [8.2, 8.6], 18: [7.0, 7.1], 19: [8.3, 7.8], 20: [7.7, 6.8], 21: [9.2, 9.2], 28: [9.4, 9.8], 29: [7.8, 7.5], 32: [7.7, 7.0], 33: [4.1, 4.1] };
+	/* share of each wave that passes before the signal leaves the thalamus for the cortex */
+	var RELAY = 0.18;
 	var COLORS = [[0.93, 0.45, 0.06], [0.02, 0.58, 0.55], [0.55, 0.27, 0.85], [0.38, 0.65, 0.10]];
 	var INPUTS = ROUTES.length;
 
@@ -108,6 +192,7 @@
 	/* x: left hemisphere (+) to right (-), y: up, z: front (+) to back (-) */
 
 	var brain = []; /* {p, n, shade, label, edge, dim} */
+	var deep = []; /* the thalamus: points inside the brain */
 	var view = new DataView(buf), count = Math.floor(buf.byteLength / 12);
 	for (var i = 0; i < count; i++) {
 		var o = i * 12, flags = view.getUint8(o + 11);
@@ -115,6 +200,7 @@
 		var n = norm([view.getInt8(o + 6), view.getInt8(o + 7), view.getInt8(o + 8)]);
 		var sh = smooth(0.40, 0.72, view.getUint8(o + 9) / 255);
 		var lab = view.getUint8(o + 10), edge = flags & 1, dim = (flags >> 1) & 1;
+		if (flags & 4) { deep.push({ p: p, n: n, label: lab }); continue; }
 		brain.push({ p: p, n: n, shade: sh, label: lab, edge: edge, dim: dim, vert: 1 });
 		if (dim) continue;
 		/* the mesh is coarse: scatter two more points around each vertex, in the surface plane */
@@ -131,15 +217,17 @@
 	}
 
 	/* centre the cortex on its bounding box, so it turns about its middle and sits level with the text */
+	var shift = [0, 0, 0];
 	(function () {
 		var lo = [9, 9, 9], hi = [-9, -9, -9];
 		brain.forEach(function (b) { for (var k = 0; k < 3; k++) { if (b.p[k] < lo[k]) lo[k] = b.p[k]; if (b.p[k] > hi[k]) hi[k] = b.p[k]; } });
-		brain.forEach(function (b) { for (var k = 0; k < 3; k++) b.p[k] -= (lo[k] + hi[k]) / 2; });
+		for (var a = 0; a < 3; a++) shift[a] = (lo[a] + hi[a]) / 2;
+		brain.concat(deep).forEach(function (b) { for (var k = 0; k < 3; k++) b.p[k] -= shift[k]; });
 	})();
 
 	/* hovering lifts one region of one hemisphere: its id, its centre, and for every point how far inside
 	   the region it lies (0 at the border, 1 well inside), so the region swells from its middle */
-	var RID_R = 40, SWELL = 0.14, centres = {};
+	var RID_R = 64, SWELL = 0.14, centres = {};
 	(function () {
 		var cell = {}, deep = {}, own = null;
 		function key(p, dx, dy, dz) { return (Math.floor(p[0] / SWELL) + dx) + ',' + (Math.floor(p[1] / SWELL) + dy) + ',' + (Math.floor(p[2] / SWELL) + dz); }
@@ -175,8 +263,8 @@
 		});
 	})();
 
-	/* response of every point to each input (0..3) and to its output (4): strength level (1..3) + order (0..1),
-	   or -1. A decision response is stored 4 higher, so one number says which output a point belongs to. */
+	/* response of every point to each input (0..3) and to each output (4: action, 5: decision, 6: action called off):
+	   strength level (1..3) + order (0..1), or -1 */
 	ROUTES.concat(OUTPUTS).forEach(function (route, m) {
 		var cen = [[0, 0, 0, 0], [0, 0, 0, 0]];
 		brain.forEach(function (b) {
@@ -186,14 +274,14 @@
 		});
 		brain.forEach(function (b) {
 			var e = route.map[b.label], side = b.p[0] > 0 ? 0 : 1;
-			if (!b.resp) b.resp = [-1, -1, -1, -1, -1];
+			if (!b.resp) b.resp = [-1, -1, -1, -1, -1, -1, -1];
 			if (!e) return;
 			var level = Math.round(e[1 + side] * 3);
 			if (level < 1) return;
 			var c = cen[side], d = c[3] ? dist(b.p, [c[0] / c[3], c[1] / c[3], c[2] / c[3]]) : 0;
 			var u = 0.84 * e[0] + 0.14 * Math.min(1, d / 1.5) + 0.02 * rand();
-			u = level + Math.min(0.99, Math.max(0, u));
-			if (m < INPUTS) b.resp[m] = u; else b.resp[INPUTS] = u + 4 * (m - INPUTS);
+			u = Math.min(0.99, Math.max(0, u));
+			b.resp[m] = level + (m < INPUTS ? RELAY + (1 - RELAY) * u : u);
 		});
 	});
 
@@ -227,9 +315,10 @@
 			if (units[id] || !face[id]) return units[id];
 			var c = centres[id], f = face[id], h = (top[id][0] > -9 ? top[id][0] : top[id][1]) + 0.02;
 			var u = units[id] = { p: [c[0] + f[0] * h, c[1] + f[1] * h, c[2] + f[2] * h], n: f, label: label, side: side, r: [], used: 0 };
-			all.forEach(function (route) {
+			all.forEach(function (route, m) {
 				var e = route.map[label], level = e ? Math.round(e[1 + side] * 3) : 0, src = centres[route.src + side * RID_R];
-				u.r.push(level < 1 ? null : { level: level, at: e[0], u: Math.min(0.99, 0.84 * e[0] + 0.14 * Math.min(1, dist(c, src) / 1.5)) });
+				var at = level < 1 ? 0 : Math.min(0.99, 0.84 * e[0] + 0.14 * Math.min(1, dist(c, src) / 1.5));
+				u.r.push(level < 1 ? null : { level: level, at: e[0], u: m < INPUTS ? RELAY + (1 - RELAY) * at : at });
 			});
 			return u;
 		}
@@ -250,13 +339,32 @@
 			});
 			if (best) best.show = 1;
 		});
+		/* the link an input crosses to reach the prefrontal cortex: the signal leaves the last region of the input and
+		   arrives as the output begins */
+		BRIDGES.forEach(function (list, m) {
+			list.forEach(function (br) {
+				for (var side = 0; side < 2; side++) {
+					var a = unit(br[0], side), b = unit(br[1], side), link = null;
+					if (!br[2 + side] || !a || !b || !a.r[m]) continue;
+					links.forEach(function (l) { if ((l.a === a && l.b === b) || (l.a === b && l.b === a)) link = l; });
+					if (!link) links.push(link = { a: a, b: b, w: Math.round(br[2 + side]), across: false, show: 0 });
+					link.show = 1;
+					(link.over || (link.over = []))[m] = a;
+				}
+			});
+		});
 		function response(a, b, t) {
-			var r = [-1, -1, -1, -1, -1];
+			var r = [-1, -1, -1, -1, -1, -1, -1];
 			all.forEach(function (route, m) {
 				var x = a.r[m], y = b.r[m];
-				if (!x || !y) return;
-				var v = Math.min(x.level, y.level) + x.u + (y.u - x.u) * t;
-				if (m < INPUTS) r[m] = v; else r[INPUTS] = v + 4 * (m - INPUTS);
+				if (x && y) r[m] = Math.min(x.level, y.level) + x.u + (y.u - x.u) * t;
+			});
+			return r;
+		}
+		function crossing(l, t, r) {
+			if (l.over) l.over.forEach(function (from, m) {
+				var x = from.r[m];
+				r[m] = x.level + x.u + (0.985 - x.u) * (from === l.a ? t : 1 - t);
 			});
 			return r;
 		}
@@ -279,7 +387,7 @@
 			for (var j = 0; j < n; j++) {
 				var t = 0.03 + 0.94 * (j + 0.2 + rand() * 0.6) / n, s = 1 - t, p = [];
 				for (k = 0; k < 3; k++) p[k] = s * s * A[k] + 2 * s * t * C[k] + t * t * B[k];
-				brain.push({ p: p, n: [0, 0, 0], shade: 0.1 * (l.w - 8), label: 0, edge: 0, dim: 0, wire: 1, rid: -1, dome: 0, resp: response(l.a, l.b, t) });
+				brain.push({ p: p, n: [0, 0, 0], shade: 0.1 * (l.w - 8), label: 0, edge: 0, dim: 0, wire: 1, rid: -1, dome: 0, resp: crossing(l, t, response(l.a, l.b, t)) });
 			}
 		});
 		for (var uid in units) {
@@ -288,12 +396,128 @@
 		}
 	})();
 
+	/* ---------- thalamus and basal ganglia ---------- */
+	/* The nuclei lie deep inside and are drawn through the cortex. On the way in, a relay nucleus fires first and its
+	   fibres carry the signal out to the cortex; a higher-order nucleus fires when the route reaches the areas it works
+	   with. On the way out, the prefrontal cortex drives the striatum, which acts through the pallidum and the thalamus
+	   on the frontal cortex. */
+
+	(function () {
+		var STEP = 0.012, SLOTS = INPUTS + OUTPUTS.length, group = {}, area = {}, fire = {}, strands = {}, k;
+		function none() { var r = []; for (var i = 0; i < SLOTS; i++) r.push(-1); return r; }
+		deep.forEach(function (d) {
+			d.side = d.p[0] > 0 ? 0 : 1; d.rid = d.label + d.side * RID_R; d.half = rand() < 0.5 ? 0 : 1;
+			(group[d.rid] || (group[d.rid] = [])).push(d);
+		});
+		for (var gid in group) {
+			var c = [0, 0, 0];
+			group[gid].forEach(function (d) { for (k = 0; k < 3; k++) c[k] += d.p[k] / group[gid].length; });
+			centres[gid] = c;
+		}
+		brain.forEach(function (b) { if (b.vert) (area[b.rid] || (area[b.rid] = [])).push(b); });
+		function any(list) { return list[Math.floor(rand() * list.length)]; }
+		/* fibres between a nucleus and an area of the cortex, as many as the two are strongly connected */
+		function cortex(id, label, side, slot, level, un, back, nth) {
+			var target = label + side * RID_R, key = id + '>' + target + '#' + (nth || 1), st = strands[key];
+			if (!area[target]) return;
+			if (!st) {
+				var nucleus = id % RID_R, w = ((nucleus === CAU ? CAU_W : nucleus === PUT ? PUT_W : nucleus === STN ? STN_W : THAL_W)[label] || [0, 0])[side];
+				st = strands[key] = [];
+				for (var i = w ? Math.max(2, Math.round(w - 4.5)) : 0; i > 0; i--) st.push({ a: any(group[id]), b: any(area[target]), bend: 0.09, r: [] });
+			}
+			st.forEach(function (s) { s.r[slot] = back ? { level: level, a: un, b: un + back } : { level: Math.min(level, Math.floor(s.b.resp[slot])), a: un, b: s.b.resp[slot] % 1 }; });
+		}
+		/* fibres from one nucleus to the next, as many as the two structures are strongly connected; open rings if inhibitory */
+		function chain(from, to, slot, ua, ub, sign, nth) {
+			var key = from + '>' + to + '#' + nth, st = strands[key];
+			if (!st) {
+				var a = from % RID_R, side = from < RID_R ? 0 : 1, w = GP_W[a] ? GP_W[a][side] : a === GPI ? GP_W[0][side] : 0;
+				st = strands[key] = [];
+				for (var i = w ? Math.max(2, Math.round(w - 4.5)) : 4; i > 0; i--) st.push({ a: any(group[from]), b: any(group[to]), bend: 0, r: [] });
+			}
+			st.forEach(function (s) { s.r[slot] = { level: 3, a: ua, b: ub, open: sign ? 0 : 1 }; });
+		}
+		/* a nucleus fires: all of its points, or one half of them */
+		function fires(id, slot, value, half) {
+			var f = fire[id] || (fire[id] = [none(), none()]);
+			if (half !== 1) f[0][slot] = value;
+			if (half !== 0) f[1][slot] = value;
+		}
+		function lit(map, t, side) { return map[t] ? Math.round(map[t][1 + side] * 3) : 0; }
+		RELAYS.forEach(function (list, m) {
+			list.forEach(function (rl) {
+				for (var side = 0; side < 2; side++) {
+					var id = rl[0] + side * RID_R, level = 0, map = ROUTES[m].map;
+					rl[2].forEach(function (t) { level = Math.max(level, lit(map, t, side)); });
+					if (level < 1 || !group[id]) continue;
+					var un = rl[1] < 0 ? 0.02 : RELAY + (1 - RELAY) * 0.84 * rl[1];
+					fires(id, m, level + un);
+					rl[2].concat(rl[3] || []).forEach(function (t) { if (lit(map, t, side) >= 1) cortex(id, t, side, m, level, un); });
+				}
+			});
+		});
+		LOOPS.forEach(function (loop, o) {
+			var slot = INPUTS + o, map = OUTPUTS[o].map, ev = loop.events;
+			[0, 1].forEach(function (side) {
+				var seen = {};
+				function nth(key) { return seen[key] = (seen[key] || 0) + 1; }
+				for (var name in ev) if (group[ev[name][0] + side * RID_R]) fires(ev[name][0] + side * RID_R, slot, 3 + (ev[name][2] ? 0 : 4) + ev[name][1], ev[name][3]);
+				loop.cortex.forEach(function (c) {
+					var e = ev[c[0]], id = e[0] + side * RID_R;
+					if (group[id]) c[1].forEach(function (t) { if (c[2] || lit(map, t, side) >= 1) cortex(id, t, side, slot, 3, e[1], c[2], nth(id + '>' + t)); });
+				});
+				loop.chains.forEach(function (c) {
+					var a = ev[c[0]], b = ev[c[1]], from = a[0] + side * RID_R, to = b[0] + side * RID_R;
+					if (group[from] && group[to]) chain(from, to, slot, a[1], b[1], c[2], nth(from + '>' + to));
+				});
+			});
+		});
+		/* the corticospinal tract: from the primary motor cortex down through the internal capsule, out of the cerebrum */
+		[0, 1].forEach(function (side) {
+			var sx = side ? -1 : 1, st = strands['tract' + side] = [], slot = INPUTS;
+			function at(x, y, z) { return [sx * x / 95 - shift[0], (z - 15) / 95 + 0.10 - shift[1], (y + 17) / 95 - shift[2]]; }
+			[[23, 6], [16, 2]].forEach(function (src) {
+				var from = area[src[0] + side * RID_R];
+				for (var i = 0; from && i < src[1]; i++) {
+					var b = any(from), s = { a: { p: at(9 + 3 * rand(), -25, -36) }, b: b, via: at(23, -17, 4), r: [] };
+					if (b.resp[slot] < 0) continue;
+					s.r[slot] = { level: Math.floor(b.resp[slot]), a: 0.99, b: b.resp[slot] % 1 };
+					st.push(s);
+				}
+			});
+		});
+		deep.forEach(function (d) {
+			var f = fire[d.rid] && fire[d.rid][d.half], named = d.label !== REST;
+			brain.push({ p: d.p, n: d.n, shade: named ? 0.95 : 0.5, label: d.label, edge: 0, dim: 0, deep: 1, core: named ? 1 : 0, rid: d.rid, dome: named ? 0.35 : 0,
+				resp: f ? f.map(function (v) { return v < 0 ? -1 : v + 0.03 * rand(); }) : none() });
+		});
+		for (var key in strands) strands[key].forEach(function (s) {
+			/* out through the internal capsule: a fibre to the cortex first runs sideways, then turns to its area */
+			var A = s.a.p, B = s.b.p, C = s.via || [(A[0] + B[0]) / 2 + (A[0] > 0 ? s.bend : -s.bend), (A[1] + B[1]) / 2 + (rand() - 0.5) * s.bend, (A[2] + B[2]) / 2 + (rand() - 0.5) * s.bend];
+			var n = Math.max(5, Math.round((dist(A, B) + dist(A, C) + dist(C, B)) / 2 / STEP));
+			for (var j = 0; j < n; j++) {
+				var t = 0.02 + 0.95 * (j + 0.2 + rand() * 0.6) / n, q = 1 - t, p = [], r = none();
+				for (k = 0; k < 3; k++) p[k] = q * q * A[k] + 2 * q * t * C[k] + t * t * B[k];
+				for (var m = 0; m < SLOTS; m++) if (s.r[m]) r[m] = s.r[m].level + (s.r[m].open ? 4 : 0) + Math.min(0.99, s.r[m].a + (s.r[m].b - s.r[m].a) * t);
+				brain.push({ p: p, n: [0, 0, 0], shade: 0.2, label: 0, edge: 0, dim: 0, deep: 1, rid: -1, dome: 0, resp: r });
+			}
+		});
+	})();
+
 	var N = brain.length;
 
 	/* ---------- network ---------- */
-	/* four encoders (vision, speech, touch, language) feed shared layers, which end in two heads (action, decision) */
+	/* four encoders (vision, speech, touch, language) feed shared layers, which end in two heads (action, decision).
+	   The shared layers are recurrent, in two ways. Each unit keeps a state that it feeds back to itself (as in an
+	   RNN, a state-space model or Mamba): a small loop on the unit, around which the signal keeps turning and dies
+	   away slowly. And the block as a whole is run several times (as in a looped Transformer): its output returns to
+	   its input along the arcs outside it, and only the last pass goes on to the heads. */
 
 	var HOPS = 5, SPAN = 1.12, TAU = 6.283185;
+	/* order (0..1 and a little beyond) at which the signal is at a depth: the encoders, one pass through the shared
+	   layers, and after TURNS passes with the way back between them, the heads */
+	var PASS = 0.18, BACK = 0.10, TURNS = 3, FIRST = 2, LAST = 4;
+	function when(d) { return d <= FIRST ? 0.11 * d : d <= LAST ? 0.11 * FIRST + PASS * (d - FIRST) / (LAST - FIRST) : 0.11 * FIRST + PASS + (TURNS - 1) * (PASS + BACK) + 0.14 * (d - LAST); }
 	var nodes = [], layers = [[], [], [], [], [], []];
 	function zOf(l) { return SPAN - 2 * SPAN * l / HOPS; }
 	function addNode(x, y, l, m) {
@@ -351,6 +575,7 @@
 	}
 	for (var l = 0; l < HOPS; l++) wire(l);
 
+	var NODE_R_ = 0.050;
 	/* how strongly each shared unit follows each modality: averaged over its inputs */
 	function mixLayer(ll) {
 		edges.forEach(function (e) {
@@ -369,27 +594,58 @@
 		nd.s = nd.out ? [0, 0, 0, 0] : nd.m < 0 ? nd.w.map(function (v) { return smooth(0.10, 0.55, v); }) : nd.w.slice();
 	});
 
-	var net = []; /* {a, b, t, u, kind, g, s, o} */
-	var PER_NODE = 170, NODE_R = 0.050;
+	/* recurrence: curves drawn point by point. rec 1: runs once per pass; 2: the way back; 3: the loop of a state */
+	var curves = [], LOOP_R = 0.048;
+	layers[FIRST].concat(layers[FIRST + 1], layers[LAST]).forEach(function (id) {
+		var nd = nodes[id], up = nd.p[1] < 0 ? -1 : 1, cy = nd.p[1] + up * (NODE_R_ * 0.5 + LOOP_R);
+		curves.push({ len: TAU * LOOP_R, rec: 3, g: nd.g, s: nd.s,
+			at: function (t) { return [nd.p[0], cy - up * LOOP_R * Math.cos(TAU * t), nd.p[2] + LOOP_R * Math.sin(TAU * t)]; },
+			u: function () { return when(nd.l); } });
+	});
+	layers[LAST].forEach(function (id) {
+		var A = nodes[id].p, up = A[1] < 0 ? -1 : 1, best = -1;
+		if (Math.abs(A[1]) < 0.1) return; /* only the units at the top and at the bottom, so the arcs pass outside the block */
+		layers[FIRST].forEach(function (b) {
+			var B = nodes[b].p;
+			if (B[1] * up > 0.4 && (best < 0 || Math.abs(B[0] - A[0]) < Math.abs(nodes[best].p[0] - A[0]))) best = b;
+		});
+		if (best < 0) return;
+		var B = nodes[best].p, C = [(A[0] + B[0]) / 2, up * 0.92, (A[2] + B[2]) / 2], sa = nodes[id].s, sb = nodes[best].s;
+		function at(t) { t = 0.07 + 0.86 * t; var q = 1 - t; return [0, 1, 2].map(function (k) { return q * q * A[k] + 2 * q * t * C[k] + t * t * B[k]; }); }
+		var len = 0;
+		for (var i = 0; i < 16; i++) len += dist(at(i / 16), at((i + 1) / 16));
+		curves.push({ len: len * 0.7, rec: 2, g: rand(), s: sa.map(function (v, i) { return Math.min(v, sb[i]); }), at: at,
+			u: function (t) { return when(LAST) + BACK * t; } });
+	});
+
+	var net = []; /* {a, b, t, u, kind, g, s, o, rec} */
+	var PER_NODE = 170, NODE_R = NODE_R_;
 	nodes.forEach(function (nd) {
 		for (var k = 0; k < PER_NODE; k++) {
 			var d = randDir(), r = k === 0 ? 0 : NODE_R * (k % 3 === 0 ? Math.cbrt(rand()) * 0.85 : 1);
 			var p = [nd.p[0] + d[0] * r, nd.p[1] + d[1] * r, nd.p[2] + d[2] * r];
-			net.push({ a: p, b: p, t: k === 0 ? 1 : 0, u: nd.l / HOPS, kind: 0, g: nd.g, s: nd.s, o: nd.out });
+			net.push({ a: p, b: p, t: k === 0 ? 1 : 0, u: when(nd.l), kind: 0, g: nd.g, s: nd.s, o: nd.out, rec: nd.l >= FIRST && nd.l <= LAST ? 1 : 0 });
 		}
 	});
-	var left = N - net.length, total = 0;
-	edges.forEach(function (e) { e.len = dist(nodes[e.a].p, nodes[e.b].p); total += e.len; });
+	var left = N - net.length, total = 0, paths = edges.concat(curves);
+	edges.forEach(function (e) { e.len = dist(nodes[e.a].p, nodes[e.b].p); });
+	paths.forEach(function (e) { total += e.len; });
 	var used = 0;
-	edges.forEach(function (e, idx) {
-		var n = idx === edges.length - 1 ? left - used : Math.round(left * e.len / total);
+	paths.forEach(function (e, idx) {
+		var n = idx === paths.length - 1 ? left - used : Math.round(left * e.len / total);
 		n = Math.max(0, Math.min(n, left - used));
 		used += n;
+		var k, t;
+		if (e.at) {
+			/* on a loop, t is kept as the place along it, for the signal that turns around it */
+			for (k = 0; k < n; k++) { t = (k + rand() * 0.6) / n; var p = e.at(t); net.push({ a: p, b: p, t: t, u: e.u(t), kind: 1, g: e.g, s: e.s, o: 0, rec: e.rec }); }
+			return;
+		}
 		var sa = nodes[e.a].s, sb = nodes[e.b].s;
 		var s = sa.map(function (v, i) { return Math.min(v, sb[i]); });
-		for (var k = 0; k < n; k++) {
-			var t = 0.075 + 0.85 * (k + rand() * 0.6) / n;
-			net.push({ a: nodes[e.a].p, b: nodes[e.b].p, t: t, u: (e.l + t) / HOPS + e.j, kind: 1, g: e.g, s: s, o: nodes[e.b].out });
+		for (k = 0; k < n; k++) {
+			t = 0.075 + 0.85 * (k + rand() * 0.6) / n;
+			net.push({ a: nodes[e.a].p, b: nodes[e.b].p, t: t, u: when(e.l + t) + e.j, kind: 1, g: e.g, s: s, o: nodes[e.b].out, rec: e.l >= FIRST && e.l < LAST ? 1 : 0 });
 		}
 	});
 	while (net.length < N) net.push(net[Math.floor(rand() * net.length)]);
@@ -405,30 +661,30 @@
 	var bo = order(brain, function (o) { return o.p[2]; });
 	var no = order(net, function (o) { return o.a[2] + (o.b[2] - o.a[2]) * o.t; });
 
-	var STRIDE = 30, data = new Float32Array(N * STRIDE);
+	var STRIDE = 32, data = new Float32Array(N * STRIDE);
 	for (var r = 0; r < N; r++) {
 		var B = brain[bo[r]], T = net[no[r]], q = r * STRIDE;
-		data[q] = B.p[0]; data[q + 1] = B.p[1]; data[q + 2] = B.p[2];
-		data[q + 3] = B.n[0]; data[q + 4] = B.n[1]; data[q + 5] = B.n[2];
-		/* WebGL1 promises only eight attributes, so the output head rides with a_na, the swell with a_nb and the output response with a_q */
-		data[q + 6] = T.a[0]; data[q + 7] = T.a[1]; data[q + 8] = T.a[2]; data[q + 9] = T.o;
-		data[q + 10] = T.b[0]; data[q + 11] = T.b[1]; data[q + 12] = T.b[2]; data[q + 13] = B.dome;
-		data[q + 14] = T.t;
-		data[q + 15] = Math.min(0.999, B.shade) + 2 * B.edge;
-		data[q + 16] = rand() * 0.999 + 2 * B.dim + 4 * (B.wire || 0);
-		data[q + 17] = T.kind + 2 * B.label;
-		data[q + 18] = Math.min(1, Math.max(0, 0.84 * r / N + 0.16 * rand()));
-		data[q + 19] = T.u;
-		data[q + 20] = T.g;
-		data[q + 21] = B.resp[4];
-		for (var m = 0; m < 4; m++) { data[q + 22 + m] = B.resp[m]; data[q + 26 + m] = T.s[m]; }
+		/* WebGL1 promises only eight attributes, so the response to an action called off rides with a_brain, the decision
+		   response with a_nrm, the output head and the kind of recurrence with a_na, the swell with a_nb and the action response with a_q */
+		data[q] = B.p[0]; data[q + 1] = B.p[1]; data[q + 2] = B.p[2]; data[q + 3] = B.resp[6];
+		data[q + 4] = B.n[0]; data[q + 5] = B.n[1]; data[q + 6] = B.n[2]; data[q + 7] = B.resp[5];
+		data[q + 8] = T.a[0]; data[q + 9] = T.a[1]; data[q + 10] = T.a[2]; data[q + 11] = T.o + 4 * T.rec;
+		data[q + 12] = T.b[0]; data[q + 13] = T.b[1]; data[q + 14] = T.b[2]; data[q + 15] = B.dome;
+		data[q + 16] = T.t;
+		data[q + 17] = Math.min(0.999, B.shade) + 2 * B.edge;
+		data[q + 18] = rand() * 0.999 + 2 * B.dim + 4 * (B.wire || 0) + 8 * (B.deep || 0);
+		data[q + 19] = T.kind + 2 * B.label;
+		data[q + 20] = Math.min(1, Math.max(0, 0.84 * r / N + 0.16 * rand()));
+		data[q + 21] = T.u;
+		data[q + 22] = T.g;
+		data[q + 23] = B.resp[4];
+		for (var m = 0; m < 4; m++) { data[q + 24 + m] = B.resp[m]; data[q + 28 + m] = T.s[m]; }
 	}
 
 	/* ---------- shaders ---------- */
 
 	var VS = [
-		'attribute vec3 a_brain, a_nrm;',
-		'attribute vec4 a_na, a_nb, a_p, a_q, a_rb, a_wn;',
+		'attribute vec4 a_brain, a_nrm, a_na, a_nb, a_p, a_q, a_rb, a_wn;',
 		'uniform mat3 u_rot;',
 		'uniform float u_morph, u_time, u_wave, u_aspect, u_px, u_zoom, u_mouseOn, u_pass, u_still;',
 		'uniform vec2 u_hover, u_lift;',
@@ -436,18 +692,21 @@
 		'uniform vec2 u_center, u_mouse;',
 		'uniform vec4 u_mod;',
 		'uniform vec3 u_sig;',
-		'uniform vec2 u_out;',
+		'uniform vec3 u_out;',
 		'varying vec4 v_col;',
-		'varying float v_occ;',
+		'varying float v_occ, v_ring;',
+		'const float TURN = ' + (PASS + BACK).toFixed(2) + ';',
+		'const float OUT0 = ' + OUT0.toFixed(2) + ', OUTK = ' + OUTK.toFixed(2) + ';',
 		'const vec3 NAVY = vec3(0.07, 0.12, 0.26);',
 		'const vec3 MIST = vec3(0.38, 0.46, 0.63);',
 		'const vec3 BLUE = vec3(0.12, 0.36, 0.77);',
 		'const vec3 ACT = vec3(0.85, 0.16, 0.30);',
 		'const vec3 DEC = vec3(0.10, 0.45, 0.94);',
 		'const float LIFT = 0.05, WIDEN = 0.08, GROW = 0.40;',
+		'float g_fade;',
 		'float wave(float u) {',
 		'  float ph = fract(u_wave - u * 0.5);',
-		'  return mix(exp(-4.0 * ph) * (1.0 - exp(-70.0 * ph)), 0.8, u_still);',
+		'  return mix(exp(-g_fade * ph) * (1.0 - exp(-70.0 * ph)), 0.8, u_still);',
 		'}',
 		'float resp(float v) {',
 		'  return step(0.0, v) * floor(v) / 3.0 * wave(fract(v));',
@@ -455,20 +714,24 @@
 		'void main() {',
 		'  float t0 = a_p.x;',
 		'  float edge = floor(a_p.y * 0.5), shade = a_p.y - 2.0 * edge;',
-		'  float wire = floor(a_p.z * 0.25), dim = floor((a_p.z - 4.0 * wire) * 0.5), rnd = a_p.z - 4.0 * wire - 2.0 * dim;',
-		'  float unit = wire * step(0.9, shade);',
+		'  float deep = floor(a_p.z * 0.125), pz = a_p.z - 8.0 * deep;',
+		'  float wire = floor(pz * 0.25), dim = floor((pz - 4.0 * wire) * 0.5), rnd = pz - 4.0 * wire - 2.0 * dim;',
+		'  float unit = wire * step(0.9, shade), nuc = deep * step(0.9, shade);',
+		'  /* along a fibre of the thalamus the signal passes as a short pulse; elsewhere it lingers */',
+		'  float fibre = deep * step(shade, 0.4);',
+		'  g_fade = mix(4.0, 10.0, fibre);',
 		'  float label = floor(a_p.w * 0.5), kind = a_p.w - 2.0 * label;',
 		'  float node = 1.0 - kind;',
 		'  float core = node * t0;',
 		'  float k = clamp((u_morph - a_q.x * 0.6) / 0.4, 0.0, 1.0);',
 		'  float e = k * k * (3.0 - 2.0 * k);',
 		'  float fly = sin(3.14159 * e);',
-		'  vec3 b = a_brain + a_nrm * 0.004 * sin(u_time * 1.3 + rnd * 6.2832);',
+		'  vec3 b = a_brain.xyz + a_nrm.xyz * 0.004 * sin(u_time * 1.3 + rnd * 6.2832);',
 		'  /* the region under the pointer swells: its middle rises along the surface normal and spreads a little, its border stays where it is */',
-		'  float rid = label + 40.0 * step(a_brain.x, 0.0);',
+		'  float rid = label + 64.0 * step(a_brain.x, 0.0);',
 		'  vec2 hv = (1.0 - step(0.5, abs(rid - u_hover))) * (1.0 - dim) * u_lift;',
 		'  float hov = hv.x + hv.y;',
-		'  b += a_nb.w * (a_nrm * LIFT * hov + (a_brain - u_hc0) * (WIDEN * hv.x) + (a_brain - u_hc1) * (WIDEN * hv.y));',
+		'  b += a_nb.w * (a_nrm.xyz * LIFT * hov + (a_brain.xyz - u_hc0) * (WIDEN * hv.x) + (a_brain.xyz - u_hc1) * (WIDEN * hv.y));',
 		'  vec3 n = mix(a_na.xyz, a_nb.xyz, t0);',
 		'  vec3 swirl = vec3(sin(rnd * 91.7), cos(rnd * 57.3), sin(rnd * 33.1 + 1.7)) * 0.17;',
 		'  vec3 pos = u_rot * (mix(b, n, e) + swirl * fly);',
@@ -479,26 +742,53 @@
 		'  vec2 dm = (ndc - u_mouse) * vec2(u_aspect, 1.0);',
 		'  float push = u_mouseOn * e * exp(-dot(dm, dm) / 0.010);',
 		'  ndc += normalize(dm + 1e-5) / vec2(u_aspect, 1.0) * push * 0.045;',
-		'  vec3 nr = u_rot * a_nrm;',
-				'  float vis = mix(mix(mix(0.30, 1.0, smoothstep(-0.35, 0.25, nr.z)) * mix(1.0, 0.55, dim), mix(1.0, smoothstep(-0.15, 0.2, nr.z), unit), wire), 1.0, e);',
+		'  vec3 nr = u_rot * a_nrm.xyz;',
+				'  float vis = mix(mix(mix(0.30, 1.0, smoothstep(-0.35, 0.25, nr.z)) * mix(1.0, 0.55, dim), mix(1.0, smoothstep(-0.15, 0.2, nr.z), unit), wire), 1.0, max(e, deep));',
 		'  float lit = clamp(dot(nr, vec3(-0.37, 0.74, 0.56)), 0.0, 1.0);',
 		'  float fog = mix(0.50, 1.0, smoothstep(-1.2, 1.2, pos.z));',
 		'  float act = clamp(u_mod.x * resp(a_rb.x) + u_mod.y * resp(a_rb.y) + u_mod.z * resp(a_rb.z) + u_mod.w * resp(a_rb.w), 0.0, 1.0);',
 		'  vec3 tint = 0.5 + 0.5 * cos(label * 2.4 + vec3(0.0, 2.1, 4.2));',
 		'  vec3 cb = mix(mix(mix(MIST, tint, 0.30), NAVY, max(shade, 0.6 * edge)), mix(mix(MIST, NAVY, 0.6), NAVY, unit), wire);',
+		'  cb = mix(cb, mix(MIST, NAVY, 0.35), deep);',
 		'  float lit2 = smoothstep(0.0, 0.45, act);',
-		'  /* the output regions answer in the second half of each wave, whatever the input */',
-		'  float isDec = step(4.5, a_q.w), ov = a_q.w - 4.0 * isDec;',
-		'  float lit3 = smoothstep(0.0, 0.45, mix(u_out.x, u_out.y, isDec) * step(0.0, a_q.w) * floor(ov) / 3.0 * wave(1.04 + 0.44 * fract(ov)));',
+		'  /* the output answers in the second half of each wave, whatever the input: a point may serve both outputs, at different moments */',
+		'  /* its stages follow one another closely, so each fades sooner than a stage of the input does */',
+		'  /* deep inside, where many stages follow one another within a few millimetres, sooner still */',
+		'  /* a level of 4 or more marks an inhibitory fibre or a nucleus that is held down */',
+		'  float la = floor(a_q.w), ld = floor(a_nrm.w), lh = floor(a_brain.w);',
+		'  float ha = step(4.0, la), hd = step(4.0, ld), hh = step(4.0, lh);',
+		'  /* an active nucleus stays lit a little longer than the rings around it, so the result of each step can be read */',
+		'  g_fade = mix(7.0, mix(mix(13.0, 30.0, ha), 30.0, fibre), deep);',
+		'  float oa = u_out.x * step(0.0, a_q.w) * (la - 4.0 * ha) / 3.0 * wave(OUT0 + OUTK * fract(a_q.w));',
+		'  g_fade = mix(7.0, mix(mix(13.0, 30.0, hd), 30.0, fibre), deep);',
+		'  float od = u_out.y * step(0.0, a_nrm.w) * (ld - 4.0 * hd) / 3.0 * wave(OUT0 + OUTK * fract(a_nrm.w));',
+		'  g_fade = mix(7.0, mix(mix(13.0, 30.0, hh), 30.0, fibre), deep);',
+		'  float oh = u_out.z * step(0.0, a_brain.w) * (lh - 4.0 * hh) / 3.0 * wave(OUT0 + OUTK * fract(a_brain.w));',
+		'  g_fade = 4.0;',
+		'  float isDec = step(max(oa, oh), od);',
+		'  float lit3 = smoothstep(0.0, 0.45, max(max(oa, oh), od));',
+		'  /* those are drawn as open rings, larger and fewer than the dots, so that the ring can be seen */',
+		'  float open = mix(mix(ha, hh, step(oa, oh)), hd, isDec) * deep;',
+		'  float ring = open * lit3;',
 		'  /* a lit link is drawn in a deeper shade of the signal, so it stands out from the lit cortex around it */',
-		'  cb = mix(mix(cb, u_sig, lit2), mix(ACT, DEC, isDec), lit3) * mix(1.0, mix(1.0, 0.62, max(lit2, lit3)), wire);',
+		'  cb = mix(mix(cb, u_sig, lit2), mix(ACT, DEC, isDec), lit3) * mix(1.0, mix(1.0, 0.62, max(lit2, lit3)), max(wire, fibre * 0.6));',
 		'  lit2 = max(lit2, lit3);',
-		'  float ab = mix(mix(mix(0.72, 0.98, max(shade, 0.5 * edge)) * mix(1.0, 0.78, lit), mix(0.62 + 0.6 * shade, 0.95, unit), wire), 1.0, lit2);',
-		'  float sb = mix(mix(1.9, 2.5, shade), mix(1.7, 5.6, unit), wire) * (1.0 + 0.7 * lit2) * (1.0 + GROW * hov * mix(0.6, 1.0, a_nb.w));',
-		'  float gn = wave(a_q.y) * mix(0.65, 1.0, a_q.z);',
+		'  float ab = mix(mix(mix(mix(0.72, 0.98, max(shade, 0.5 * edge)) * mix(1.0, 0.78, lit), mix(0.62 + 0.6 * shade, 0.95, unit), wire), 0.14 * shade * step(0.4, shade), deep), mix(1.0, 0.85, deep), lit2);',
+		'  ab = mix(ab, 1.0, ring) * (1.0 - open * fibre * step(rnd, 0.5));',
+		'  float sd = mix(mix(1.6, 2.4, nuc) * (1.0 + 0.3 * lit2 + 0.9 * lit3 * nuc), mix(5.2, 5.6, nuc), ring);',
+		'  float sb = mix(mix(mix(1.9, 2.5, shade), mix(1.7, 5.6, unit), wire) * (1.0 + 0.7 * lit2), sd, deep) * (1.0 + GROW * hov * mix(0.6, 1.0, a_nb.w));',
+		'  /* recurrence (see the network): the shared layers answer once per pass, the way back between two passes; */',
+		'  /* around the loop of a state the signal keeps turning, and dies away slowly */',
+		'  float rec = floor(a_na.w * 0.25), oc = a_na.w - 4.0 * rec;',
+		'  float again = step(0.5, rec), state = step(2.5, rec), back = again * (1.0 - state) * step(1.5, rec);',
+		'  g_fade = mix(mix(4.0, 9.0, again), 3.2, state);',
+		'  float gw = max(wave(a_q.y), again * max(wave(a_q.y + TURN), (1.0 - back) * wave(a_q.y + 2.0 * TURN)));',
+		'  g_fade = 4.0;',
+		'  gw *= mix(1.0, mix(0.22, 1.0, exp(-4.0 * fract(u_time * 0.9 + a_q.z - t0))), state * (1.0 - u_still));',
+		'  float gn = gw * mix(0.65, 1.0, a_q.z);',
 		'  float pulse = smoothstep(0.0, 0.45, dot(a_wn, u_mod) * gn);',
-		'  float head = step(1.5, a_na.w);',
-		'  float pout = smoothstep(0.0, 0.45, step(0.5, a_na.w) * mix(u_out.x, u_out.y, head) * gn);',
+		'  float head = step(1.5, oc);',
+		'  float pout = smoothstep(0.0, 0.45, step(0.5, oc) * mix(u_out.x + u_out.z, u_out.y, head) * gn);',
 		'  vec3 cn = mix(mix(mix(mix(MIST, BLUE, 0.30), NAVY, node), u_sig, pulse), mix(ACT, DEC, head), pout);',
 		'  pulse = max(pulse, pout);',
 		'  float an = mix(mix(0.26, 0.90, node), mix(0.60, 1.0, node), pulse);',
@@ -507,14 +797,16 @@
 		'  v_col = vec4(mix(cb, cn, e), alpha);',
 		'  float depth = clamp((2.0 - pos.z) / 4.0, 0.0, 1.0) * 2.0 - 1.0;',
 		'  v_occ = u_pass;',
+		'  v_ring = ring;',
 		'  if (u_pass > 0.5) {',
 		'    /* occluder pass: the part of the brain that has not left yet hides what is behind it */',
 		'    /* a link also hides the cortex right under it, which leaves it a thin clear margin */',
 		'    gl_PointSize = mix(10.5, sb + 2.4, wire) * u_px * u_zoom * 5.4 / w;',
-		'    gl_Position = e > 0.0005 ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(ndc, depth + mix(0.07, 0.003, wire), 1.0);',
+		'    gl_Position = (e > 0.0005 || deep > 0.5) ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(ndc, depth + mix(0.07, 0.003, wire), 1.0);',
 		'  } else {',
 		'    gl_PointSize = max(1.0, mix(sb, sn, e) * u_px * u_zoom * 5.4 / w);',
-		'    gl_Position = vec4(ndc, depth, 1.0);',
+		'    /* the thalamus is seen through the cortex for as long as it is part of the brain */',
+		'    gl_Position = vec4(ndc, mix(depth, -0.99, deep * (1.0 - step(0.0005, e))), 1.0);',
 		'  }',
 		'}'
 	].join('\n');
@@ -522,11 +814,11 @@
 	var FS = [
 		'precision mediump float;',
 		'varying vec4 v_col;',
-		'varying float v_occ;',
+		'varying float v_occ, v_ring;',
 		'void main() {',
 		'  float r = length(gl_PointCoord - 0.5) * 2.0;',
 		'  if (v_occ > 0.5 && r > 1.0) discard;',
-		'  float a = smoothstep(1.0, 0.5, r) * v_col.a;',
+		'  float a = smoothstep(1.0, mix(0.5, 0.78, v_ring), r) * mix(1.0, smoothstep(0.34, 0.56, r), v_ring) * v_col.a;',
 		'  gl_FragColor = vec4(mix(vec3(1.0), v_col.rgb, a), 1.0);',
 		'}'
 	].join('\n');
@@ -546,7 +838,7 @@
 
 	gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
 	gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-	[['a_brain', 3, 0], ['a_nrm', 3, 3], ['a_na', 4, 6], ['a_nb', 4, 10], ['a_p', 4, 14], ['a_q', 4, 18], ['a_rb', 4, 22], ['a_wn', 4, 26]].forEach(function (a) {
+	[['a_brain', 4, 0], ['a_nrm', 4, 4], ['a_na', 4, 8], ['a_nb', 4, 12], ['a_p', 4, 16], ['a_q', 4, 20], ['a_rb', 4, 24], ['a_wn', 4, 28]].forEach(function (a) {
 		var loc = gl.getAttribLocation(prog, a[0]);
 		if (loc < 0) return;
 		gl.enableVertexAttribArray(loc);
@@ -588,7 +880,7 @@
 	var modsBox = document.querySelector('.mods'), dialBox = document.querySelector('.dial'), navBox = document.querySelector('.nav');
 	var shortMQ = window.matchMedia ? window.matchMedia('(max-height: 520px)') : null;
 	/* half heights of the two shapes at zoom 1, in units of H, and the gap between the scene and its controls */
-	var BRAIN_H = 0.232, NET_H = 0.200, GAP = 22;
+	var BRAIN_H = 0.232, NET_H = 0.222, GAP = 22;
 	function layout() {
 		if (!W || !H) return;
 		var narrow = narrowMQ ? narrowMQ.matches : W / H <= 1.15;
@@ -756,7 +1048,7 @@
 	}
 
 	/* modality: plays on its own until the reader picks one */
-	var RATE = 0.30, picked = 'mod' in params ? params.mod : -1, current = -1, mod = [0, 0, 0, 0];
+	var RATE = 0.20, picked = 'mod' in params ? params.mod : -1, current = -1, mod = [0, 0, 0, 0];
 	var buttons = document.querySelectorAll('[data-mod-pick]');
 	Array.prototype.forEach.call(buttons, function (b) {
 		b.addEventListener('click', function () { picked = +b.getAttribute('data-mod-pick'); });
@@ -768,11 +1060,17 @@
 		Array.prototype.forEach.call(buttons, function (b) { b.setAttribute('aria-pressed', +b.getAttribute('data-mod-pick') === m ? 'true' : 'false'); });
 	}
 	/* output: plays on its own until the reader picks one */
-	var pickedOut = 'out' in params ? params.out : -1, currentOut = -1, outw = [0, 0];
+	var pickedOut = 'out' in params ? params.out : -1, currentOut = -1, halted = false, outw = [0, 0, 0];
 	var outButtons = document.querySelectorAll('[data-out-pick]');
 	Array.prototype.forEach.call(outButtons, function (b) {
 		b.addEventListener('click', function () { pickedOut = +b.getAttribute('data-out-pick'); });
 	});
+	/* now and then an action is called off instead of carried out; never the first one, never twice in a row */
+	var halts = [];
+	function haltAt(k) {
+		while (halts.length <= k) halts.push(halts.length > 1 && !halts[halts.length - 1] && Math.random() < 0.3);
+		return halts[k];
+	}
 	function setOutput(o) {
 		if (o === currentOut) return;
 		currentOut = o;
@@ -791,16 +1089,25 @@
 		if (!s) { s = slots[0].x <= slots[1].x ? slots[0] : slots[1]; s.id = id; s.x = s.v = 0; }
 		s.on = 1;
 	}
+	/* is this nucleus lit at the moment? (the same waves as in the shader) */
+	function glowing(b) {
+		var v = b.resp[current], o = b.resp[INPUTS + (halted ? HALT : currentOut)], w = time * RATE;
+		if (reduce) return v >= 0 || o >= 0;
+		function since(u) { var x = (w - u * 0.5) % 1; return x < 0 ? x + 1 : x; }
+		return (v >= 0 && since(v % 1) < 0.22) || (o >= 0 && since(OUT0 + OUTK * (o % 1)) < 0.10);
+	}
 	function pick(rot) {
 		var best = -1, bz = -9, aspect = W / H;
 		for (var i = 0; i < N; i++) {
 			var b = brain[i];
-			if (rot[2] * b.n[0] + rot[5] * b.n[1] + rot[8] * b.n[2] < 0.12) continue;
+			/* a nucleus can be pointed at, through the cortex, while it is lit */
+			if (b.deep ? !b.core || !glowing(b) : rot[2] * b.n[0] + rot[5] * b.n[1] + rot[8] * b.n[2] < 0.12) continue;
 			var p = b.p;
 			var z = rot[2] * p[0] + rot[5] * p[1] + rot[8] * p[2], w = 5.4 - z;
 			var x = ((rot[0] * p[0] + rot[3] * p[1] + rot[6] * p[2]) * 3.4 * zoom / w / aspect + center[0] + 1) * 0.5 * W - mousePx[0];
 			if (x > 9 || x < -9) continue;
 			var y = (1 - (rot[1] * p[0] + rot[4] * p[1] + rot[7] * p[2]) * 3.4 * zoom / w - center[1] - shiftY) * 0.5 * H - mousePx[1];
+			if (b.deep) z += 9;
 			if (x * x + y * y < 81 && z > bz) { bz = z; best = i; }
 		}
 		return best >= 0 && brain[best].dim ? -1 : best; /* medial wall and insula hide what is behind them */
@@ -846,8 +1153,10 @@
 		var wave = time * RATE;
 		setModality(picked >= 0 ? picked : inputAt(Math.floor(wave / 2)));
 		/* switch outputs half a wave late, just before the signal reaches them */
-		setOutput(pickedOut >= 0 ? pickedOut : outputAt(Math.max(0, Math.floor(wave - 0.5))));
-		for (var o = 0; o < 2; o++) outw[o] += ((o === currentOut ? 1 : 0) - outw[o]) * (frozen ? 1 : 0.10);
+		var turnOut = Math.max(0, Math.floor(wave - 0.45)), out = pickedOut >= 0 ? pickedOut : outputAt(turnOut);
+		halted = out === HALT || (out === 0 && !('out' in params) && !reduce && haltAt(turnOut));
+		setOutput(out === HALT ? 0 : out);
+		for (var o = 0; o < 3; o++) outw[o] += ((o === (halted ? HALT : currentOut) ? 1 : 0) - outw[o]) * (frozen ? 1 : 0.10);
 		for (var m = 0; m < INPUTS; m++) mod[m] += ((m === current ? 1 : 0) - mod[m]) * (frozen ? 1 : 0.10);
 
 		if (!dragging) {
@@ -908,7 +1217,7 @@
 		gl.uniform2f(U.u_center, center[0], center[1] + shiftY);
 		gl.uniform2f(U.u_mouse, mouse[0], mouse[1]);
 		gl.uniform4f(U.u_mod, mod[0], mod[1], mod[2], mod[3]);
-		gl.uniform2f(U.u_out, outw[0], outw[1]);
+		gl.uniform3f(U.u_out, outw[0], outw[1], outw[2]);
 		var sig = [0, 0, 0];
 		for (var sm = 0; sm < INPUTS; sm++) for (var sc = 0; sc < 3; sc++) sig[sc] += mod[sm] * COLORS[sm][sc];
 		gl.uniform3f(U.u_sig, sig[0], sig[1], sig[2]);

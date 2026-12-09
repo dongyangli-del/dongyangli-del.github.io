@@ -507,11 +507,19 @@
 	var N = brain.length;
 
 	/* ---------- network ---------- */
-	/* four encoders (vision, speech, touch, language) feed shared layers, which end in two heads (action, decision).
-	   The shared layers are recurrent, in two ways. Each unit keeps a state that it feeds back to itself (as in an
-	   RNN, a state-space model or Mamba): a small loop on the unit, around which the signal keeps turning and dies
-	   away slowly. And the block as a whole is run several times (as in a looped Transformer): its output returns to
-	   its input along the arcs outside it, and only the last pass goes on to the heads. */
+	/* four encoders (vision, speech, touch, language) feed a shared block, which ends in two heads (action, decision).
+	   A point is a unit, a line a connection. The shared block is recurrent, and is drawn folded: its input, a wider
+	   hidden layer and its output, run TURNS times. Every recurrent connection carries the signal from one pass to
+	   the next:
+	   - the output of the block returns to its input, unit to unit (the arcs outside it), as when one block is
+	     iterated with shared weights; its input and its output therefore have the same number of units;
+	   - a unit feeds its own state back to itself (the small loop on it), the diagonal of the recurrence, which is
+	     all there is of it in a diagonal state-space model;
+	   - and it feeds other units of its layer (the arcs across the ring of the layer), the rest of the recurrent
+	     weights of an RNN.
+	   Within a pass the block has a residual connection: its input goes to its output unchanged as well, unit to
+	   unit (the dashed arcs around the hidden layer), and is added there (the plus sign), which again needs the
+	   same number of units. Only the last pass goes on to the heads. */
 
 	var HOPS = 5, SPAN = 1.12, TAU = 6.283185;
 	/* order (0..1 and a little beyond) at which the signal is at a depth: the encoders, one pass through the shared
@@ -535,9 +543,10 @@
 			}
 		}
 	});
-	[[12, 0.52], [10, 0.43], [6, 0.25]].forEach(function (g, k) {
+	/* the input and the output of the block: the same number of units, in the same places around the axis */
+	[[8, 0.46], [12, 0.52], [8, 0.40]].forEach(function (g, k) {
 		for (var a = 0; a < g[0]; a++) {
-			var th = TAU * a / g[0] + k * 0.37 + 0.26;
+			var th = TAU * a / g[0] + (k === 1 ? 0.37 : 0) + 0.26;
 			addNode(g[1] * Math.cos(th), g[1] * Math.sin(th), k + 2, -1);
 		}
 	});
@@ -594,28 +603,55 @@
 		nd.s = nd.out ? [0, 0, 0, 0] : nd.m < 0 ? nd.w.map(function (v) { return smooth(0.10, 0.55, v); }) : nd.w.slice();
 	});
 
-	/* recurrence: curves drawn point by point. rec 1: runs once per pass; 2: the way back; 3: the loop of a state */
-	var curves = [], LOOP_R = 0.048;
+	/* curves drawn point by point. rec 1: answers once per pass; 2: carries the signal from one pass to the next;
+	   3: the same, for the state of a unit, which also outlasts the last pass */
+	var curves = [], LOOP_R = 0.048, TURN_U = PASS + BACK;
+	function least(sa, sb) { return sa.map(function (v, i) { return Math.min(v, sb[i]); }); }
+	function bezier(A, C, B, t0, t1) {
+		return function (t) { t = t0 + (t1 - t0) * t; var q = 1 - t; return [0, 1, 2].map(function (k) { return q * q * A[k] + 2 * q * t * C[k] + t * t * B[k]; }); };
+	}
+	function lengthOf(at) { var len = 0; for (var i = 0; i < 16; i++) len += dist(at(i / 16), at((i + 1) / 16)); return len; }
+	/* a point between two units, pushed out from the axis to a given distance from it */
+	function outside(A, B, r) {
+		var x = (A[0] + B[0]) / 2, y = (A[1] + B[1]) / 2, l = Math.sqrt(x * x + y * y) || 1;
+		return [x * r / l, y * r / l, (A[2] + B[2]) / 2];
+	}
+	/* the state of a unit: once around its loop from one pass to the next */
 	layers[FIRST].concat(layers[FIRST + 1], layers[LAST]).forEach(function (id) {
 		var nd = nodes[id], up = nd.p[1] < 0 ? -1 : 1, cy = nd.p[1] + up * (NODE_R_ * 0.5 + LOOP_R);
 		curves.push({ len: TAU * LOOP_R, rec: 3, g: nd.g, s: nd.s,
 			at: function (t) { return [nd.p[0], cy - up * LOOP_R * Math.cos(TAU * t), nd.p[2] + LOOP_R * Math.sin(TAU * t)]; },
-			u: function () { return when(nd.l); } });
+			u: function (t) { return when(nd.l) + TURN_U * t; } });
 	});
-	layers[LAST].forEach(function (id) {
-		var A = nodes[id].p, up = A[1] < 0 ? -1 : 1, best = -1;
-		if (Math.abs(A[1]) < 0.1) return; /* only the units at the top and at the bottom, so the arcs pass outside the block */
-		layers[FIRST].forEach(function (b) {
-			var B = nodes[b].p;
-			if (B[1] * up > 0.4 && (best < 0 || Math.abs(B[0] - A[0]) < Math.abs(nodes[best].p[0] - A[0]))) best = b;
-		});
-		if (best < 0) return;
-		var B = nodes[best].p, C = [(A[0] + B[0]) / 2, up * 0.92, (A[2] + B[2]) / 2], sa = nodes[id].s, sb = nodes[best].s;
-		function at(t) { t = 0.07 + 0.86 * t; var q = 1 - t; return [0, 1, 2].map(function (k) { return q * q * A[k] + 2 * q * t * C[k] + t * t * B[k]; }); }
-		var len = 0;
-		for (var i = 0; i < 16; i++) len += dist(at(i / 16), at((i + 1) / 16));
-		curves.push({ len: len * 0.7, rec: 2, g: rand(), s: sa.map(function (v, i) { return Math.min(v, sb[i]); }), at: at,
-			u: function (t) { return when(LAST) + BACK * t; } });
+	/* the other recurrent weights of a layer: from a unit to another unit that answers to the same input */
+	[FIRST, FIRST + 1, LAST].forEach(function (l) {
+		var ring = layers[l], done = {};
+		for (var m = 0; m < INPUTS; m++) {
+			var act = ring.filter(function (id) { return nodes[id].s[m] > 0.25; });
+			act.forEach(function (a) {
+				for (var c = 0; c < 2 && act.length > 1; c++) {
+					var b = act[Math.floor(rand() * act.length)], key = Math.min(a, b) + '-' + Math.max(a, b);
+					if (b === a || done[key]) continue;
+					done[key] = 1;
+					var A = nodes[a].p, B = nodes[b].p, at = bezier(A, [(A[0] + B[0]) * 0.27, (A[1] + B[1]) * 0.27, A[2]], B, 0.11, 0.89);
+					curves.push({ len: lengthOf(at) * 0.45, rec: 2, g: rand(), s: least(nodes[a].s, nodes[b].s), at: at,
+						u: function (t) { return when(l) + TURN_U * t; } });
+				}
+			});
+		}
+	});
+	/* unit to unit, from the output of the block: back to its input, and the residual connection that arrives there */
+	layers[LAST].forEach(function (id, i) {
+		var out = nodes[id], inp = nodes[layers[FIRST][i]], A = inp.p, B = out.p, s = least(inp.s, out.s);
+		var home = bezier(B, outside(A, B, 0.90), A, 0.07, 0.93);
+		curves.push({ len: lengthOf(home) * 0.7, rec: 2, g: rand(), s: s, at: home, u: function (t) { return when(LAST) + BACK * t; } });
+		var C = outside(A, B, 0.72), skip = bezier(A, C, B, 0.09, 0.80), len = lengthOf(skip);
+		curves.push({ len: len * 0.6, rec: 1, dash: Math.round(len / 0.085), g: rand(), s: s, at: skip, u: function (t) { return when(FIRST) + PASS * 0.9 * t; } });
+		/* the plus sign where it is added: a circle and a cross, facing the reader */
+		var G = bezier(A, C, B, 0.87, 0.87)(0), R = 0.024, sum = function () { return when(LAST) - 0.01; };
+		curves.push({ len: TAU * R, rec: 1, g: rand(), s: s, u: sum, at: function (t) { return [G[0], G[1] + R * Math.cos(TAU * t), G[2] + R * Math.sin(TAU * t)]; } });
+		curves.push({ len: 1.4 * R, rec: 1, g: rand(), s: s, u: sum, at: function (t) { return [G[0], G[1] + 1.4 * R * (t - 0.5), G[2]]; } });
+		curves.push({ len: 1.4 * R, rec: 1, g: rand(), s: s, u: sum, at: function (t) { return [G[0], G[1], G[2] + 1.4 * R * (t - 0.5)]; } });
 	});
 
 	var net = []; /* {a, b, t, u, kind, g, s, o, rec} */
@@ -637,8 +673,11 @@
 		used += n;
 		var k, t;
 		if (e.at) {
-			/* on a loop, t is kept as the place along it, for the signal that turns around it */
-			for (k = 0; k < n; k++) { t = (k + rand() * 0.6) / n; var p = e.at(t); net.push({ a: p, b: p, t: t, u: e.u(t), kind: 1, g: e.g, s: e.s, o: 0, rec: e.rec }); }
+			for (k = 0; k < n; k++) {
+				t = (k + rand() * 0.6) / n;
+				if (e.dash) t = (Math.floor(t * e.dash) + 0.58 * (t * e.dash % 1)) / e.dash;
+				var p = e.at(t); net.push({ a: p, b: p, t: t, u: e.u(t), kind: 1, g: e.g, s: e.s, o: 0, rec: e.rec });
+			}
 			return;
 		}
 		var sa = nodes[e.a].s, sb = nodes[e.b].s;
@@ -777,14 +816,13 @@
 		'  ab = mix(ab, 1.0, ring) * (1.0 - open * fibre * step(rnd, 0.5));',
 		'  float sd = mix(mix(1.6, 2.4, nuc) * (1.0 + 0.3 * lit2 + 0.9 * lit3 * nuc), mix(5.2, 5.6, nuc), ring);',
 		'  float sb = mix(mix(mix(1.9, 2.5, shade), mix(1.7, 5.6, unit), wire) * (1.0 + 0.7 * lit2), sd, deep) * (1.0 + GROW * hov * mix(0.6, 1.0, a_nb.w));',
-		'  /* recurrence (see the network): the shared layers answer once per pass, the way back between two passes; */',
-		'  /* around the loop of a state the signal keeps turning, and dies away slowly */',
+		'  /* recurrence (see the network): the shared block answers once per pass; a recurrent connection carries the */',
+		'  /* signal as a short pulse from each pass to the next, and the state of a unit outlasts the last pass */',
 		'  float rec = floor(a_na.w * 0.25), oc = a_na.w - 4.0 * rec;',
 		'  float again = step(0.5, rec), state = step(2.5, rec), back = again * (1.0 - state) * step(1.5, rec);',
-		'  g_fade = mix(mix(4.0, 9.0, again), 3.2, state);',
+		'  g_fade = mix(4.0, mix(9.0, 16.0, step(1.5, rec)), again);',
 		'  float gw = max(wave(a_q.y), again * max(wave(a_q.y + TURN), (1.0 - back) * wave(a_q.y + 2.0 * TURN)));',
 		'  g_fade = 4.0;',
-		'  gw *= mix(1.0, mix(0.22, 1.0, exp(-4.0 * fract(u_time * 0.9 + a_q.z - t0))), state * (1.0 - u_still));',
 		'  float gn = gw * mix(0.65, 1.0, a_q.z);',
 		'  float pulse = smoothstep(0.0, 0.45, dot(a_wn, u_mod) * gn);',
 		'  float head = step(1.5, oc);',
@@ -880,7 +918,7 @@
 	var modsBox = document.querySelector('.mods'), dialBox = document.querySelector('.dial'), navBox = document.querySelector('.nav');
 	var shortMQ = window.matchMedia ? window.matchMedia('(max-height: 520px)') : null;
 	/* half heights of the two shapes at zoom 1, in units of H, and the gap between the scene and its controls */
-	var BRAIN_H = 0.232, NET_H = 0.222, GAP = 22;
+	var BRAIN_H = 0.232, NET_H = 0.228, GAP = 22;
 	function layout() {
 		if (!W || !H) return;
 		var narrow = narrowMQ ? narrowMQ.matches : W / H <= 1.15;

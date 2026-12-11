@@ -244,3 +244,31 @@ body.home { overflow: hidden; }
   .mods button { gap: 3px; }
   .dial input { width: 110px; }
 }
+
+/* A phone that lays the page out much wider than it is: its "desktop site" mode, or a browser that sets
+   width=device-width aside (about 980px across). The viewport still has the shape of a phone, so everything is
+   sized from its width, as on a phone 390px across: 1 unit below is 1px there. The page marks this case with the
+   class wide-phone (see index.html); home.js sizes the points of the scene the same way. */
+.wide-phone body.home { --u: calc(100vw / 390); }
+.wide-phone .home .nav-in { max-width: none; padding: 0 calc(18 * var(--u)); height: calc(48 * var(--u)); font-size: calc(15.5 * var(--u)); }
+.wide-phone .home .nav .me { font-size: calc(17 * var(--u)); }
+.wide-phone .home .nav-links a { display: none; }
+.wide-phone .hero { inset: calc(48 * var(--u)) 0 0; }
+.wide-phone .hero-in { max-width: none; padding: 0 calc(20 * var(--u)) calc(144 * var(--u)); }
+.wide-phone .hero h1 { font-size: calc(36 * var(--u)); }
+.wide-phone .hero h1 span { font-size: calc(22 * var(--u)); margin-left: calc(10 * var(--u)); }
+.wide-phone .hero .role { font-size: calc(15.5 * var(--u)); margin-top: calc(4 * var(--u)); }
+.wide-phone .hero .tag { font-size: calc(16.5 * var(--u)); margin-top: calc(12 * var(--u)); }
+.wide-phone .cta { margin-top: calc(16 * var(--u)); gap: calc(12 * var(--u)); }
+.wide-phone .btn { padding: calc(8 * var(--u)) calc(18 * var(--u)); font-size: calc(15.5 * var(--u)); border-radius: calc(4 * var(--u)); }
+.wide-phone .dial { bottom: calc(32 * var(--u)); font-size: calc(13.5 * var(--u)); gap: calc(10 * var(--u)); }
+.wide-phone .dial input { width: calc(130 * var(--u)); height: calc(20 * var(--u)); }
+.wide-phone .dial input::-webkit-slider-runnable-track { height: calc(1 * var(--u)); }
+.wide-phone .dial input::-moz-range-track { height: calc(1 * var(--u)); }
+.wide-phone .dial input::-webkit-slider-thumb { width: calc(13 * var(--u)); height: calc(13 * var(--u)); margin-top: calc(-6 * var(--u)); }
+.wide-phone .dial input::-moz-range-thumb { width: calc(13 * var(--u)); height: calc(13 * var(--u)); }
+.wide-phone .mods { bottom: calc(60 * var(--u)); font-size: calc(13 * var(--u)); --g: calc(11 * var(--u)); }
+.wide-phone .mods button { gap: calc(5 * var(--u)); }
+.wide-phone .mods.stack button { padding: calc(5 * var(--u)) calc(1 * var(--u)); }
+.wide-phone .mods i { width: calc(9 * var(--u)); height: calc(9 * var(--u)); border-width: calc(1.5 * var(--u)); }
+.wide-phone #region { font-size: calc(13.5 * var(--u)); padding: calc(2 * var(--u)) calc(8 * var(--u)); }

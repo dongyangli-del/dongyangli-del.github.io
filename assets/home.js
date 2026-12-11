@@ -908,6 +908,9 @@
 	}
 	/* fit the scene into the room the text leaves: beside it on wide screens, above it on narrow ones */
 	var narrowMQ = window.matchMedia ? window.matchMedia('(max-aspect-ratio: 115/100)') : null;
+	/* a phone that lays the page out much wider than it is (see home.css; index.html sets the class): lengths are
+	   then counted in units of 1/390 of the width, as the stylesheet does, instead of in px */
+	function unit() { return W && document.documentElement.classList.contains('wide-phone') ? W / 390 : 1; }
 	var heroBox = document.querySelector('.hero-in'), heroTitle = document.querySelector('.hero h1'), heroEl = document.querySelector('.hero');
 	/* where an element of the text column rests, ignoring the transforms that animate it */
 	function rest(el) {
@@ -922,14 +925,14 @@
 	function layout() {
 		if (!W || !H) return;
 		var narrow = narrowMQ ? narrowMQ.matches : W / H <= 1.15;
-		var top = (navBox ? navBox.getBoundingClientRect().bottom : 54) + 8;
+		var top = (navBox ? navBox.getBoundingClientRect().bottom : 54) + 8 * unit();
 		var x0, x1, y0 = top, y1, cap;
 		root.style.removeProperty('--ctl');
 		if (modsBox) modsBox.classList.remove('stack'); /* measured as one row first */
 		if (narrow) {
 			if (modsBox) modsBox.classList.add('stack');
-			x0 = 8; x1 = W - 8; cap = 0.95;
-			y1 = (heroTitle ? rest(heroTitle).top : H * 0.55) - 10;
+			x0 = 8 * unit(); x1 = W - 8 * unit(); cap = 0.95;
+			y1 = (heroTitle ? rest(heroTitle).top : H * 0.55) - 10 * unit();
 			root.style.removeProperty('--cx');
 		} else {
 			var right = 0;
@@ -1135,7 +1138,7 @@
 		return (v >= 0 && since(v % 1) < 0.22) || (o >= 0 && since(OUT0 + OUTK * (o % 1)) < 0.10);
 	}
 	function pick(rot) {
-		var best = -1, bz = -9, aspect = W / H;
+		var best = -1, bz = -9, aspect = W / H, near = 9 * unit();
 		for (var i = 0; i < N; i++) {
 			var b = brain[i];
 			/* a nucleus can be pointed at, through the cortex, while it is lit */
@@ -1143,10 +1146,10 @@
 			var p = b.p;
 			var z = rot[2] * p[0] + rot[5] * p[1] + rot[8] * p[2], w = 5.4 - z;
 			var x = ((rot[0] * p[0] + rot[3] * p[1] + rot[6] * p[2]) * 3.4 * zoom / w / aspect + center[0] + 1) * 0.5 * W - mousePx[0];
-			if (x > 9 || x < -9) continue;
+			if (x > near || x < -near) continue;
 			var y = (1 - (rot[1] * p[0] + rot[4] * p[1] + rot[7] * p[2]) * 3.4 * zoom / w - center[1] - shiftY) * 0.5 * H - mousePx[1];
 			if (b.deep) z += 9;
-			if (x * x + y * y < 81 && z > bz) { bz = z; best = i; }
+			if (x * x + y * y < near * near && z > bz) { bz = z; best = i; }
 		}
 		return best >= 0 && brain[best].dim ? -1 : best; /* medial wall and insula hide what is behind them */
 	}
@@ -1158,7 +1161,7 @@
 		var isLeft = b.p[0] > 0;
 		if (zh) tip.textContent = (isLeft ? '左侧' : '右侧') + name[1];
 		else tip.textContent = (isLeft ? 'Left ' : 'Right ') + name[0].charAt(0).toLowerCase() + name[0].slice(1);
-		tip.style.transform = 'translate(' + Math.round(mousePx[0] + 14) + 'px,' + Math.round(mousePx[1] + 16) + 'px)';
+		tip.style.transform = 'translate(' + Math.round(mousePx[0] + 14 * unit()) + 'px,' + Math.round(mousePx[1] + 16 * unit()) + 'px)';
 		tip.hidden = false;
 	}
 
@@ -1244,7 +1247,8 @@
 		gl.uniform1f(U.u_wave, wave);
 		gl.uniform1f(U.u_still, reduce ? 1 : 0);
 		gl.uniform1f(U.u_aspect, W / H);
-		gl.uniform1f(U.u_px, dpr * Math.max(0.8, Math.min(1.25, H / 820)));
+		var un = unit();
+		gl.uniform1f(U.u_px, dpr * un * Math.max(0.8, Math.min(1.25, H / un / 820)));
 		gl.uniform1f(U.u_zoom, zoom);
 		gl.uniform1f(U.u_mouseOn, mouseOn);
 		gl.uniform2f(U.u_hover, slots[0].id, slots[1].id);

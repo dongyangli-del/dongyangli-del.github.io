@@ -902,15 +902,17 @@
 	function resize() {
 		dpr = Math.min(window.devicePixelRatio || 1, 2);
 		W = canvas.clientWidth; H = canvas.clientHeight;
+		wide = !!(W && window.getComputedStyle && getComputedStyle(document.body).getPropertyValue('--u').replace(/\s/g, ''));
 		canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
 		gl.viewport(0, 0, canvas.width, canvas.height);
 		layout();
 	}
 	/* fit the scene into the room the text leaves: beside it on wide screens, above it on narrow ones */
 	var narrowMQ = window.matchMedia ? window.matchMedia('(max-aspect-ratio: 115/100)') : null;
-	/* a phone that lays the page out much wider than it is (see home.css; index.html sets the class): lengths are
+	/* a phone that lays the page out much wider than it is (see home.css, which sets --u for it): lengths are
 	   then counted in units of 1/390 of the width, as the stylesheet does, instead of in px */
-	function unit() { return W && document.documentElement.classList.contains('wide-phone') ? W / 390 : 1; }
+	var wide = false;
+	function unit() { return wide ? W / 390 : 1; }
 	var heroBox = document.querySelector('.hero-in'), heroTitle = document.querySelector('.hero h1'), heroEl = document.querySelector('.hero');
 	/* where an element of the text column rests, ignoring the transforms that animate it */
 	function rest(el) {
@@ -1170,6 +1172,8 @@
 	function frame(now) {
 		var dt = Math.min(0.05, (now - last) / 1000);
 		last = now;
+		/* some phone browsers settle the size of the viewport after the page has loaded, without a resize event */
+		if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize();
 		if (!frozen && !reduce) time += dt;
 
 		if (!frozen && !reduce) {

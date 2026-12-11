@@ -14,7 +14,7 @@
 	<link rel="icon" href="./myassets/favicon2.png" type="image/png">
 	<link rel="preload" href="./assets/brain.bin" as="fetch" crossorigin="anonymous">
 	<link rel="stylesheet" href="./assets/site.css">
-	<link rel="stylesheet" href="./assets/home.css">
+	<link rel="stylesheet" href="./assets/home.css?v=20261212b">
 	<script>
 		(function () {
 			/* links to sections of the old single page keep working */
@@ -28,15 +28,33 @@
 			document.documentElement.setAttribute('data-lang', lang);
 			document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh-Hans' : 'en');
 		})();
-		/* a phone that lays the page out much wider than it is (its "desktop site" mode): see home.css */
+		/* home.css sizes a tall, narrow viewport that is laid out wide as a phone in its "desktop site" mode. A
+		   desktop window can have that shape too: it is marked here, only when nothing at all points to a phone */
 		(function () {
 			function mark() {
-				var on = window.matchMedia && matchMedia('(max-aspect-ratio: 70/100) and (min-width: 600px)').matches &&
-					(matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0);
-				document.documentElement.classList.toggle('wide-phone', !!on);
+				var n = navigator, mm = window.matchMedia, w = window.innerWidth;
+				var phone = n.maxTouchPoints > 0 || 'ontouchstart' in window || typeof window.orientation !== 'undefined' ||
+					/Android|Mobile|iPhone|iPad|iPod|Harmony/i.test(n.userAgent || '') ||
+					!!(mm && (mm('(any-pointer: coarse)').matches || mm('(hover: none)').matches)) ||
+					(w > 0 && screen.width > 0 && screen.width < w * 0.8);
+				document.documentElement.classList.toggle('desk', !phone);
 			}
 			mark();
-			window.addEventListener('resize', mark);
+			window.addEventListener('load', mark);
+			/* ?diag=1 prints what this browser reports, to tell why a layout was chosen on a device */
+			if (/[?&]diag=1/.test(location.search)) window.addEventListener('load', function () {
+				var d = document.createElement('pre'), n = navigator, s = screen, h = document.querySelector('.hero h1');
+				function q(m) { return window.matchMedia ? +matchMedia(m).matches : '?'; }
+				d.style.cssText = 'position:fixed;left:0;top:0;z-index:99;margin:0;padding:1.5vw;background:#fff;color:#000;font:3.2vw/1.4 monospace;white-space:pre-wrap;max-width:100vw';
+				d.textContent = ['v 20261212b', 'inner ' + innerWidth + 'x' + innerHeight + ' outer ' + outerWidth + 'x' + outerHeight,
+					'client ' + document.documentElement.clientWidth + ' screen ' + s.width + 'x' + s.height + ' dpr ' + devicePixelRatio,
+					'touch ' + n.maxTouchPoints + ' ontouchstart ' + +('ontouchstart' in window) + ' orientation ' + window.orientation,
+					'coarse ' + q('(any-pointer: coarse)') + ' fine ' + q('(pointer: fine)') + ' hover ' + q('(hover: hover)') +
+					' shape ' + q('(max-aspect-ratio: 70/100) and (min-width: 600px)'),
+					'class [' + document.documentElement.className + '] --u [' + getComputedStyle(document.body).getPropertyValue('--u') + ']',
+					'h1 ' + (h ? getComputedStyle(h).fontSize : '?'), n.userAgent].join('\n');
+				document.body.appendChild(d);
+			});
 		})();
 	</script>
 </head>
@@ -112,6 +130,6 @@
 		try { localStorage.setItem('lang', next); } catch (e) {}
 	});
 </script>
-<script src="./assets/home.js"></script>
+<script src="./assets/home.js?v=20261212b"></script>
 </body>
 </html>

@@ -28,6 +28,16 @@
 			document.documentElement.setAttribute('data-lang', lang);
 			document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh-Hans' : 'en');
 		})();
+		/* a phone that lays the page out much wider than it is (its "desktop site" mode): see home.css */
+		(function () {
+			function mark() {
+				var on = window.matchMedia && matchMedia('(max-aspect-ratio: 70/100) and (min-width: 600px)').matches &&
+					(matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0);
+				document.documentElement.classList.toggle('wide-phone', !!on);
+			}
+			mark();
+			window.addEventListener('resize', mark);
+		})();
 	</script>
 </head>
 <body class="home">

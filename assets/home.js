@@ -993,6 +993,8 @@
 		} else dropNet = 0;
 		if (mid) cy -= 0.0075 * H * zoomBrain; /* the tilted, foreshortened cloud reads a little low; so does the text box */
 		center = [(x0 + x1) / W - 1, 1 - 2 * cy / H];
+		/* where the scene sits, for the pattern behind the page, which is taken back under it */
+		window.sceneSpot = { x: (x0 + x1) / 2, y: cy, rx: H * Math.max(0.31 * zoomBrain, 0.40 * zoomNet), ry: H * Math.max(0.25 * zoomBrain, 0.22 * zoomNet) };
 	}
 	window.addEventListener('resize', resize);
 	resize();

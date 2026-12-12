@@ -18,6 +18,8 @@ body.home { overflow: hidden; }
   transition: opacity 0.9s;
 }
 .gl-ready #scene { opacity: 1; }
+/* the pattern lies over the scene and under everything else */
+.home #bg { z-index: auto; }
 .dial, .mods, .hint, .credit { opacity: 0; transition: opacity 0.9s; }
 .gl-ready .dial, .gl-ready .mods, .gl-ready .hint, .gl-ready .credit { opacity: 1; }
 #scene.grab { cursor: grabbing; }

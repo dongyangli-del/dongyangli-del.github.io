@@ -13,6 +13,7 @@
 	var canvas = document.getElementById('bg');
 	if (!canvas || !canvas.getContext) return;
 	var ctx = canvas.getContext('2d'), root = document.documentElement;
+	var home = /(^|\s)home(\s|$)/.test(document.body.className);
 	var pick = /[?&]bg=(wave|geo|none)/.exec(location.search);
 	var kind = pick ? pick[1] : 'geo';
 	var W = 0, H = 0;
@@ -130,13 +131,35 @@
 		ctx.strokeStyle = (window.getComputedStyle && getComputedStyle(root).getPropertyValue('--pattern').replace(/^\s+|\s+$/g, '')) || 'rgba(31, 70, 150, 0.17)';
 		ctx.lineWidth = 1;
 		if (kind === 'geo') geo(); else wave();
-		/* under the column of text the lines are taken back, so that they never compete with it */
-		var c = W / 2, a = Math.max(0, (c - 560) / W), b = Math.max(0, (c - 450) / W), fade = ctx.createLinearGradient(0, 0, W, 0);
-		fade.addColorStop(a, 'rgba(0,0,0,0)'); fade.addColorStop(b, 'rgba(0,0,0,0.62)');
-		fade.addColorStop(1 - b, 'rgba(0,0,0,0.62)'); fade.addColorStop(1 - a, 'rgba(0,0,0,0)');
 		ctx.globalCompositeOperation = 'destination-out';
-		ctx.fillStyle = fade; ctx.fillRect(0, 0, W, H);
+		if (home) {
+			/* on the landing page the lines are taken back under the scene and under the text beside it */
+			var spot = window.sceneSpot, box = document.querySelector('.hero-in'), r, l = 1e9, t = 1e9, rt = -1e9, bt = -1e9, i;
+			if (spot) soften(spot.x, spot.y, spot.rx * 1.45, spot.ry * 1.5, 0.8);
+			if (box) {
+				for (i = 0; i < box.children.length; i++) {
+					r = box.children[i].getBoundingClientRect();
+					l = Math.min(l, r.left); t = Math.min(t, r.top); rt = Math.max(rt, r.right); bt = Math.max(bt, r.bottom);
+				}
+				if (rt > l) soften((l + rt) / 2, (t + bt) / 2, (rt - l) * 0.85, (bt - t) * 0.95, 0.7);
+			}
+		} else {
+			/* under the column of text the lines are taken back, so that they never compete with it */
+			var c = W / 2, a = Math.max(0, (c - 560) / W), b = Math.max(0, (c - 450) / W), fade = ctx.createLinearGradient(0, 0, W, 0);
+			fade.addColorStop(a, 'rgba(0,0,0,0)'); fade.addColorStop(b, 'rgba(0,0,0,0.62)');
+			fade.addColorStop(1 - b, 'rgba(0,0,0,0.62)'); fade.addColorStop(1 - a, 'rgba(0,0,0,0)');
+			ctx.fillStyle = fade; ctx.fillRect(0, 0, W, H);
+		}
 		ctx.globalCompositeOperation = 'source-over';
+	}
+
+	/* erase inside an ellipse: by k up to 0.55 of the way out, then less and less, nothing at its edge */
+	function soften(x, y, rx, ry, k) {
+		ctx.save(); ctx.translate(x, y); ctx.scale(rx, ry);
+		var g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+		g.addColorStop(0, 'rgba(0,0,0,' + k + ')'); g.addColorStop(0.55, 'rgba(0,0,0,' + k + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
+		ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2);
+		ctx.restore();
 	}
 
 	var lastW = 0, lastH = 0, timer = 0;
@@ -147,6 +170,8 @@
 		draw();
 	}
 	window.addEventListener('resize', function () { clearTimeout(timer); timer = setTimeout(redraw, 120); });
-	if (window.MutationObserver) new MutationObserver(draw).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+	/* the landing page moves its scene when the language changes or the fonts arrive, and the soft spots with it */
+	if (window.MutationObserver) new MutationObserver(function () { setTimeout(draw, 0); }).observe(root, { attributes: true, attributeFilter: home ? ['data-theme', 'data-lang'] : ['data-theme'] });
+	if (home && document.fonts && document.fonts.ready) document.fonts.ready.then(function () { setTimeout(draw, 0); });
 	redraw();
 })();

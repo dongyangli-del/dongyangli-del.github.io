@@ -853,11 +853,16 @@
 		'precision mediump float;',
 		'varying vec4 v_col;',
 		'varying float v_occ, v_ring;',
+		'uniform float u_dark;',
 		'void main() {',
 		'  float r = length(gl_PointCoord - 0.5) * 2.0;',
 		'  if (v_occ > 0.5 && r > 1.0) discard;',
 		'  float a = smoothstep(1.0, mix(0.5, 0.78, v_ring), r) * mix(1.0, smoothstep(0.34, 0.56, r), v_ring) * v_col.a;',
-		'  gl_FragColor = vec4(mix(vec3(1.0), v_col.rgb, a), 1.0);',
+		'  /* on the dark page the ink turns into light: a dark colour is mirrored in lightness, its hue kept, and a */',
+		'  /* light one stays as it is */',
+		'  vec3 c = v_col.rgb;',
+		'  vec3 l = c + max(0.0, 1.0 - max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b));',
+		'  gl_FragColor = vec4(mix(mix(vec3(1.0), c, a), l * a, u_dark), 1.0);',
 		'}'
 	].join('\n');
 
@@ -883,12 +888,20 @@
 		gl.vertexAttribPointer(loc, a[1], gl.FLOAT, false, STRIDE * 4, a[2] * 4);
 	});
 	var U = {};
-	['u_rot', 'u_morph', 'u_time', 'u_wave', 'u_aspect', 'u_px', 'u_zoom', 'u_mouseOn', 'u_hover', 'u_lift', 'u_hc0', 'u_hc1', 'u_pass', 'u_center', 'u_mouse', 'u_mod', 'u_sig', 'u_out', 'u_still'].forEach(function (n) {
+	['u_rot', 'u_morph', 'u_time', 'u_wave', 'u_aspect', 'u_px', 'u_zoom', 'u_mouseOn', 'u_hover', 'u_lift', 'u_hc0', 'u_hc1', 'u_pass', 'u_center', 'u_mouse', 'u_mod', 'u_sig', 'u_out', 'u_still', 'u_dark'].forEach(function (n) {
 		U[n] = gl.getUniformLocation(prog, n);
 	});
 	gl.enable(gl.DEPTH_TEST);
-	gl.blendFunc(gl.DST_COLOR, gl.ZERO); /* multiply: ink on white, order independent */
-	gl.clearColor(1, 1, 1, 1);
+	/* ink on the white page is multiplied in; light on the dark page is screened in: both are order independent */
+	var dark = null;
+	function theme() {
+		var d = root.getAttribute('data-theme') === 'dark';
+		if (d === dark) return;
+		dark = d;
+		if (d) { gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); gl.clearColor(14 / 255, 17 / 255, 22 / 255, 1); }
+		else { gl.blendFunc(gl.DST_COLOR, gl.ZERO); gl.clearColor(1, 1, 1, 1); }
+	}
+	theme();
 
 	/* ---------- state ---------- */
 
@@ -1242,6 +1255,7 @@
 			if (!s.on && s.x < 0.002) { s.x = s.v = 0; s.id = -9; }
 		});
 
+		theme();
 		gl.depthMask(true);
 		gl.colorMask(true, true, true, true);
 		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1250,6 +1264,7 @@
 		gl.uniform1f(U.u_time, time);
 		gl.uniform1f(U.u_wave, wave);
 		gl.uniform1f(U.u_still, reduce ? 1 : 0);
+		gl.uniform1f(U.u_dark, dark ? 1 : 0);
 		gl.uniform1f(U.u_aspect, W / H);
 		var un = unit();
 		gl.uniform1f(U.u_px, dpr * un * Math.max(0.8, Math.min(1.25, H / un / 820)));

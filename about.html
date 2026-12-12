@@ -12,7 +12,7 @@
 	<meta property="og:description" content="Ph.D. student at Tsinghua University. Generative models, AI for neuroscience, NeuroAI, recursive self-improvement.">
 	<meta property="og:url" content="https://dongyangli.site/about.html">
 	<link rel="icon" href="./myassets/favicon2.png" type="image/png">
-	<link rel="stylesheet" href="./assets/site.css">
+	<link rel="stylesheet" href="./assets/site.css?v=20261213a">
 	<script>
 		(function () {
 			var lang = 'en';
@@ -24,10 +24,24 @@
 			document.documentElement.setAttribute('data-lang', lang);
 			document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh-Hans' : 'en');
 		})();
+		/* night mode is the visitor's choice, kept between visits; the page is light unless it was chosen */
+		window.setTheme = function (t, keep) {
+			var m = document.querySelector('meta[name="color-scheme"]');
+			document.documentElement.setAttribute('data-theme', t);
+			if (m) m.setAttribute('content', t === 'dark' ? 'only dark' : 'light only');
+			if (keep) try { localStorage.setItem('theme', t); } catch (e) {}
+		};
+		(function () {
+			var t = 'light', q = /[?&]theme=(dark|light)/.exec(location.search);
+			try { if (localStorage.getItem('theme') === 'dark') t = 'dark'; } catch (e) {}
+			window.setTheme(q ? q[1] : t);
+		})();
 	</script>
 </head>
 
 <body>
+
+<canvas id="bg" aria-hidden="true"></canvas>
 
 <header class="nav">
 	<div class="nav-in">
@@ -37,6 +51,7 @@
 			<a href="#news"><span class="en">News</span><span class="zh">动态</span></a>
 			<a href="#publications"><span class="en">Publications</span><span class="zh">论文</span></a>
 			<a href="#experience"><span class="en">Experience</span><span class="zh">实习</span></a>
+			<button class="theme" type="button" id="theme" aria-label="Night mode" title="Night mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg></button>
 			<button class="lang" type="button" id="lang"><span class="en">中文</span><span class="zh">English</span></button>
 		</nav>
 	</div>
@@ -312,6 +327,10 @@
 		d.setAttribute('lang', next === 'zh' ? 'zh-Hans' : 'en');
 		try { localStorage.setItem('lang', next); } catch (e) {}
 	});
+	document.getElementById('theme').addEventListener('click', function () {
+		window.setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+	});
 </script>
+<script src="./assets/bg.js?v=20261213a"></script>
 </body>
 </html>

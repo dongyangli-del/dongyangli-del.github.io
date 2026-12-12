@@ -14,7 +14,7 @@
 	<link rel="icon" href="./myassets/favicon2.png" type="image/png">
 	<link rel="preload" href="./assets/brain.bin" as="fetch" crossorigin="anonymous">
 	<link rel="stylesheet" href="./assets/site.css?v=20261213d">
-	<link rel="stylesheet" href="./assets/home.css?v=20261213a">
+	<link rel="stylesheet" href="./assets/home.css?v=20261213b">
 	<script>
 		(function () {
 			/* links to sections of the old single page keep working */
@@ -73,6 +73,7 @@
 <body class="home">
 
 <canvas id="scene" aria-hidden="true"></canvas>
+<canvas id="bg" aria-hidden="true"></canvas>
 
 <header class="nav">
 	<div class="nav-in">
@@ -146,6 +147,7 @@
 		window.setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
 	});
 </script>
-<script src="./assets/home.js?v=20261213a"></script>
+<script src="./assets/home.js?v=20261213b"></script>
+<script src="./assets/bg.js?v=20261213b"></script>
 </body>
 </html>

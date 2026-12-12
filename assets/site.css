@@ -153,7 +153,6 @@ h1 span { font-size: 25px; color: var(--soft); margin-left: 12px; letter-spacing
 /* a small mark before each link, in the grey of the page and not in the colours of the brands */
 .links .ic { flex: none; width: 14px; height: 14px; fill: var(--soft); }
 .links .ic.line { fill: none; stroke: var(--soft); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.links .ic .dot { stroke-width: 2.6; }
 .links a:hover .ic { fill: var(--accent); }
 .links a:hover .ic.line { fill: none; stroke: var(--accent); }
 

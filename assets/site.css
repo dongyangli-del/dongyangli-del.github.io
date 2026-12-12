@@ -13,13 +13,14 @@
   --accent: #1f5bc4;
   --hot: #c0392b;
   --bg: #fff;
-  --veil: rgba(255, 255, 255, 0.97); /* the bar and the labels that lie over the page */
+  --veil: rgba(255, 255, 255, 0.985); /* the bar and the labels that lie over the page */
   --dim: #b3b9c2;
   --mark: #8a919c;
   --rule: #c9ced6;
   --faint: #9aa1ad;
   --ink: #14213d; /* a filled control, and what is written on it */
   --on-ink: #fff;
+  --marker: #cfdffb;
   --pattern: rgba(31, 70, 150, 0.17);
   color-scheme: light only;
 }
@@ -39,6 +40,7 @@ html[data-theme="dark"] {
   --faint: #6f7785;
   --ink: #e4e8ee;
   --on-ink: #0e1116;
+  --marker: rgba(98, 146, 235, 0.42);
   --pattern: rgba(150, 180, 240, 0.13);
   color-scheme: only dark;
 }
@@ -77,7 +79,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 .sep { color: var(--dim); margin: 0 5px; }
 .hot { color: var(--hot); }
 .nw { white-space: nowrap; }
-.key { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--mark); }
+/* the few phrases a reader should not miss: a stroke of marker under them, and a slightly heavier weight */
+.key { padding: 0 2px; margin: 0 -1px; font-weight: 400; color: var(--text); background: linear-gradient(transparent 56%, var(--marker) 56%, var(--marker) 94%, transparent 94%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 
 /* nav */
 
@@ -130,7 +133,7 @@ h1 b { font-weight: 500; }
 h1 span { font-size: 25px; color: var(--soft); margin-left: 12px; letter-spacing: 0; }
 
 .intro::after { content: ""; display: block; clear: both; }
-.side { float: right; width: 164px; margin: 6px 0 4px 36px; }
+.side { float: right; width: 192px; margin: 6px 0 4px 36px; }
 .photo {
   width: 100%;
   display: block;
@@ -142,11 +145,17 @@ h1 span { font-size: 25px; color: var(--soft); margin-left: 12px; letter-spacing
   display: grid;
   grid-template-columns: auto auto;
   justify-content: start;
-  column-gap: 22px;
-  row-gap: 1px;
+  column-gap: 12px;
+  row-gap: 3px;
   font-size: 14.5px;
 }
-.links a { white-space: nowrap; }
+.links a { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+/* a small mark before each link, in the grey of the page and not in the colours of the brands */
+.links .ic { flex: none; width: 14px; height: 14px; fill: var(--soft); }
+.links .ic.line { fill: none; stroke: var(--soft); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.links .ic .dot { stroke-width: 2.6; }
+.links a:hover .ic { fill: var(--accent); }
+.links a:hover .ic.line { fill: none; stroke: var(--accent); }
 
 /* sections */
 

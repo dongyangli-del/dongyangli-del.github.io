@@ -1,5 +1,8 @@
 /* Landing page */
 
+:root { --veil-thin: rgba(255, 255, 255, 0.9); --track: #aab1bc; }
+html[data-theme="dark"] { --veil-thin: rgba(14, 17, 22, 0.9); --track: #4d5562; }
+
 html, body.home { height: 100%; }
 body.home { overflow: hidden; }
 
@@ -20,7 +23,7 @@ body.home { overflow: hidden; }
 #scene.grab { cursor: grabbing; }
 .no-gl #scene, .no-gl .dial, .no-gl .mods, .no-gl .hint, .no-gl .credit { display: none; }
 
-.home .nav { position: fixed; left: 0; right: 0; background: rgba(255, 255, 255, 0.9); }
+.home .nav { position: fixed; left: 0; right: 0; background: var(--veil-thin); }
 
 .hero {
   position: fixed;
@@ -52,15 +55,15 @@ body.home { overflow: hidden; }
   pointer-events: auto;
   display: inline-block;
   padding: 8px 18px;
-  border: 1px solid #c9ced6;
+  border: 1px solid var(--rule);
   border-radius: 4px;
   color: var(--text);
-  background: #fff;
+  background: var(--bg);
   font-size: 15.5px;
 }
 .btn:hover { border-color: var(--text); text-decoration: none; }
-.btn.solid { background: #14213d; border-color: #14213d; color: #fff; }
-.btn.solid:hover { background: #000; border-color: #000; }
+.btn.solid { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.btn.solid:hover { background: var(--text); border-color: var(--text); }
 
 /* morph slider */
 
@@ -87,18 +90,18 @@ body.home { overflow: hidden; }
   background: transparent;
   cursor: pointer;
 }
-.dial input::-webkit-slider-runnable-track { height: 1px; background: #aab1bc; }
-.dial input::-moz-range-track { height: 1px; background: #aab1bc; }
+.dial input::-webkit-slider-runnable-track { height: 1px; background: var(--track); }
+.dial input::-moz-range-track { height: 1px; background: var(--track); }
 .dial input::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 13px;
   height: 13px;
   margin-top: -6px;
   border-radius: 50%;
-  background: #14213d;
+  background: var(--ink);
   border: 0;
 }
-.dial input::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: #14213d; border: 0; }
+.dial input::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: var(--ink); border: 0; }
 
 /* input modality */
 
@@ -121,7 +124,7 @@ body.home { overflow: hidden; }
 .mods.stack .lab { min-width: 3.1em; }
 .mods.stack .sep { display: none; }
 .mods.stack button { padding: 5px 1px; }
-.mods .lab { color: #9aa1ad; }
+.mods .lab { color: var(--faint); }
 .mods button {
   font: inherit;
   color: inherit;
@@ -151,7 +154,7 @@ body.home { overflow: hidden; }
 [data-mod="1"] .mods [data-mod-pick="1"] i { background: #05948c; }
 [data-mod="2"] .mods [data-mod-pick="2"] i { background: #8c45d9; }
 [data-mod="3"] .mods [data-mod-pick="3"] i { background: #61a61a; }
-.mods .sep { width: 1px; height: 13px; background: #d0d5dc; }
+.mods .sep { width: 1px; height: 13px; background: var(--rule); }
 .mods [data-out-pick="0"] i { border-color: #d9294d; }
 .mods [data-out-pick="1"] i { border-color: #1a73f0; }
 [data-out="0"] .mods [data-out-pick="0"], [data-out="1"] .mods [data-out-pick="1"] { color: var(--text); }
@@ -166,7 +169,7 @@ body.home { overflow: hidden; }
   padding: 2px 8px;
   font-size: 13.5px;
   color: var(--text);
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--veil);
   border: 1px solid var(--line);
   border-radius: 3px;
   white-space: nowrap;
@@ -179,7 +182,7 @@ body.home { overflow: hidden; }
   bottom: 18px;
   margin: 0;
   font-size: 13px;
-  color: #9aa1ad;
+  color: var(--faint);
   pointer-events: none;
 }
 .hint { right: max(24px, calc(50% - 466px)); }
@@ -255,6 +258,9 @@ body.home { overflow: hidden; }
 	html:not(.desk) .home .nav-in { max-width: none; padding: 0 calc(18 * var(--u)); height: calc(48 * var(--u)); font-size: calc(15.5 * var(--u)); }
 	html:not(.desk) .home .nav .me { font-size: calc(17 * var(--u)); }
 	html:not(.desk) .home .nav-links a { display: none; }
+	html:not(.desk) .home .nav-links { gap: calc(20 * var(--u)); }
+	html:not(.desk) .home .theme { margin: 0 calc(-5 * var(--u)); padding: calc(5 * var(--u)); }
+	html:not(.desk) .home .theme svg { width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
 	html:not(.desk) .hero { inset: calc(48 * var(--u)) 0 0; }
 	html:not(.desk) .hero-in { max-width: none; padding: 0 calc(20 * var(--u)) calc(144 * var(--u)); }
 	html:not(.desk) .hero h1 { font-size: calc(36 * var(--u)); }

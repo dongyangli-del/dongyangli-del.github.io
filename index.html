@@ -13,8 +13,8 @@
 	<meta property="og:url" content="https://dongyangli.site/">
 	<link rel="icon" href="./myassets/favicon2.png" type="image/png">
 	<link rel="preload" href="./assets/brain.bin" as="fetch" crossorigin="anonymous">
-	<link rel="stylesheet" href="./assets/site.css">
-	<link rel="stylesheet" href="./assets/home.css?v=20261212b">
+	<link rel="stylesheet" href="./assets/site.css?v=20261213a">
+	<link rel="stylesheet" href="./assets/home.css?v=20261213a">
 	<script>
 		(function () {
 			/* links to sections of the old single page keep working */
@@ -27,6 +27,18 @@
 			}
 			document.documentElement.setAttribute('data-lang', lang);
 			document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh-Hans' : 'en');
+		})();
+		/* night mode is the visitor's choice, kept between visits; the page is light unless it was chosen */
+		window.setTheme = function (t, keep) {
+			var m = document.querySelector('meta[name="color-scheme"]');
+			document.documentElement.setAttribute('data-theme', t);
+			if (m) m.setAttribute('content', t === 'dark' ? 'only dark' : 'light only');
+			if (keep) try { localStorage.setItem('theme', t); } catch (e) {}
+		};
+		(function () {
+			var t = 'light', q = /[?&]theme=(dark|light)/.exec(location.search);
+			try { if (localStorage.getItem('theme') === 'dark') t = 'dark'; } catch (e) {}
+			window.setTheme(q ? q[1] : t);
 		})();
 		/* home.css sizes a tall, narrow viewport that is laid out wide as a phone in its "desktop site" mode. A
 		   desktop window can have that shape too: it is marked here, only when nothing at all points to a phone */
@@ -46,7 +58,7 @@
 				var d = document.createElement('pre'), n = navigator, s = screen, h = document.querySelector('.hero h1');
 				function q(m) { return window.matchMedia ? +matchMedia(m).matches : '?'; }
 				d.style.cssText = 'position:fixed;left:0;top:0;z-index:99;margin:0;padding:1.5vw;background:#fff;color:#000;font:3.2vw/1.4 monospace;white-space:pre-wrap;max-width:100vw';
-				d.textContent = ['v 20261212b', 'inner ' + innerWidth + 'x' + innerHeight + ' outer ' + outerWidth + 'x' + outerHeight,
+				d.textContent = ['v 20261213a', 'inner ' + innerWidth + 'x' + innerHeight + ' outer ' + outerWidth + 'x' + outerHeight,
 					'client ' + document.documentElement.clientWidth + ' screen ' + s.width + 'x' + s.height + ' dpr ' + devicePixelRatio,
 					'touch ' + n.maxTouchPoints + ' ontouchstart ' + +('ontouchstart' in window) + ' orientation ' + window.orientation,
 					'coarse ' + q('(any-pointer: coarse)') + ' fine ' + q('(pointer: fine)') + ' hover ' + q('(hover: hover)') +
@@ -70,6 +82,7 @@
 			<a href="./about.html#news"><span class="en">News</span><span class="zh">动态</span></a>
 			<a href="./about.html#publications"><span class="en">Publications</span><span class="zh">论文</span></a>
 			<a href="./about.html#experience"><span class="en">Experience</span><span class="zh">实习</span></a>
+			<button class="theme" type="button" id="theme" aria-label="Night mode" title="Night mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg></button>
 			<button class="lang" type="button" id="lang"><span class="en">中文</span><span class="zh">English</span></button>
 		</nav>
 	</div>
@@ -129,7 +142,10 @@
 		d.setAttribute('lang', next === 'zh' ? 'zh-Hans' : 'en');
 		try { localStorage.setItem('lang', next); } catch (e) {}
 	});
+	document.getElementById('theme').addEventListener('click', function () {
+		window.setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+	});
 </script>
-<script src="./assets/home.js?v=20261212b"></script>
+<script src="./assets/home.js?v=20261213a"></script>
 </body>
 </html>

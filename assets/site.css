@@ -134,6 +134,8 @@ h1 span { font-size: 25px; color: var(--soft); margin-left: 12px; letter-spacing
 
 .intro::after { content: ""; display: block; clear: both; }
 .side { float: right; width: 192px; margin: 6px 0 4px 36px; }
+/* the text beside the portrait keeps one column width all the way down, and does not run under the portrait */
+.lead { display: flow-root; }
 .photo {
   width: 100%;
   display: block;

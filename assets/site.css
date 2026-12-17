@@ -237,10 +237,10 @@ html[data-theme="dark"] .thumb { filter: brightness(0.93); }
   margin-bottom: 10px;
 }
 .items li:last-child { margin-bottom: 0; }
-.items .d { color: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.items .d { color: var(--body); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .items p { margin: 0; }
 .items b { font-weight: 400; }
-.items .sub { color: var(--soft); font-size: 15px; }
+.items .sub { color: var(--body); }
 .items .sub a { color: var(--accent); }
 .items b a { color: inherit; }
 .items b a:hover { color: var(--accent); text-decoration: none; }
